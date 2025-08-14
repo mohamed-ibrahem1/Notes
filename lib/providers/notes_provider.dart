@@ -10,12 +10,17 @@ class NotesProvider extends ChangeNotifier {
 
   List<Note> get notes => List.unmodifiable(_notes);
   bool get isLoading => _isLoading;
+  List<Note> _searchResults = [];
+  String _searchQuery = '';
 
   // Get notes by category
   List<Note> getNotesByCategory(String category) {
     return _notes.where((note) => note.category == category).toList();
   }
 
+  List<Note> get searchResults => _searchResults;
+  String get searchQuery => _searchQuery;
+  bool get isSearching => _searchQuery.isNotEmpty;
   // Get all categories
   List<String> get categories {
     final categorySet = <String>{};
@@ -25,6 +30,29 @@ class NotesProvider extends ChangeNotifier {
       }
     }
     return categorySet.toList()..sort();
+  }
+
+  // Add search method
+  void searchNotes(String query) {
+    _searchQuery = query.toLowerCase().trim();
+
+    if (_searchQuery.isEmpty) {
+      _searchResults = [];
+    } else {
+      _searchResults = _notes.where((note) {
+        return note.title.toLowerCase().contains(_searchQuery) ||
+            note.content.toLowerCase().contains(_searchQuery) ||
+            (note.category?.toLowerCase().contains(_searchQuery) ?? false);
+      }).toList();
+    }
+
+    notifyListeners();
+  }
+
+  void clearSearch() {
+    _searchQuery = '';
+    _searchResults = [];
+    notifyListeners();
   }
 
   Future<void> loadNotes() async {
