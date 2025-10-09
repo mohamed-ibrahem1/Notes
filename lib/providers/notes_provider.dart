@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
@@ -13,9 +15,18 @@ class NotesProvider extends ChangeNotifier {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   late Box<NoteLocal> _notesBox;
 
+  // Pagination
+  static const int _pageSize = 20;
+  DocumentSnapshot? _lastDocument;
+  bool _hasMoreNotes = true;
+
+  // Real-time stream subscription
+  StreamSubscription<QuerySnapshot>? _notesStreamSubscription;
+
   List<Note> get notes => List.unmodifiable(_notes);
   bool get isLoading => _isLoading;
   bool get isOnline => _isOnline;
+  bool get hasMoreNotes => _hasMoreNotes;
   List<Note> _searchResults = [];
   String _searchQuery = '';
 
@@ -40,14 +51,107 @@ class NotesProvider extends ChangeNotifier {
           // Just came online, sync with Firestore
           if (kDebugMode) print('Came online, syncing with Firestore...');
           _syncWithFirestore();
+          // Enable real-time sync
+          enableRealtimeSync();
+        } else if (!_isOnline && wasOnline) {
+          // Went offline, cancel stream
+          _notesStreamSubscription?.cancel();
         }
         notifyListeners();
       });
+
+      // Enable real-time sync if online
+      if (_isOnline) {
+        enableRealtimeSync();
+      }
 
       if (kDebugMode) print('Hive initialized, isOnline: $_isOnline');
     } catch (e) {
       if (kDebugMode) print('Error initializing Hive: $e');
     }
+  }
+
+  // Enable real-time sync with Firestore using snapshots
+  void enableRealtimeSync() {
+    if (!_isOnline) return;
+
+    _notesStreamSubscription?.cancel();
+
+    _notesStreamSubscription = _firestore
+        .collection('notes')
+        .orderBy('timestamp', descending: true)
+        .snapshots()
+        .listen(
+          (snapshot) async {
+            try {
+              // Process document changes incrementally
+              for (var change in snapshot.docChanges) {
+                final data = change.doc.data();
+                if (data == null) continue;
+
+                final timestamp = (data['timestamp'] as Timestamp).toDate();
+
+                switch (change.type) {
+                  case DocumentChangeType.added:
+                  case DocumentChangeType.modified:
+                    // Update or add to local cache
+                    await _notesBox.put(
+                      change.doc.id,
+                      NoteLocal(
+                        id: change.doc.id,
+                        title: data['title'] ?? '',
+                        content: data['content'] ?? '',
+                        category: data['category'],
+                        timestamp: timestamp,
+                        isSynced: true,
+                      ),
+                    );
+                    break;
+                  case DocumentChangeType.removed:
+                    // Remove from local cache
+                    await _notesBox.delete(change.doc.id);
+                    break;
+                }
+              }
+
+              // Reload from local cache
+              _notes =
+                  _notesBox.values
+                      .map(
+                        (local) => Note(
+                          id: local.id,
+                          title: local.title,
+                          content: local.content,
+                          category: local.category,
+                          timestamp: Timestamp.fromDate(local.timestamp),
+                        ),
+                      )
+                      .toList()
+                    ..sort((a, b) => b.timestamp.compareTo(a.timestamp));
+
+              notifyListeners();
+
+              if (kDebugMode) {
+                print(
+                  'Real-time sync: ${snapshot.docChanges.length} changes processed',
+                );
+              }
+            } catch (e) {
+              if (kDebugMode) print('Error processing real-time changes: $e');
+            }
+          },
+          onError: (error) {
+            if (kDebugMode) print('Real-time sync error: $error');
+          },
+        );
+
+    if (kDebugMode) print('Real-time sync enabled for notes');
+  }
+
+  @override
+  void dispose() {
+    _notesStreamSubscription?.cancel();
+    super.dispose();
   }
 
   // Get notes by category
@@ -92,42 +196,64 @@ class NotesProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> loadNotes() async {
+  Future<void> loadNotes({bool refresh = false}) async {
     // Prevent concurrent loads
     if (_isLoading) return;
 
+    // If refreshing, reset pagination
+    if (refresh) {
+      _lastDocument = null;
+      _hasMoreNotes = true;
+      await _notesBox.clear();
+    }
+
     _setLoading(true);
+
     try {
       if (_isOnline) {
-        // Try to load from Firestore
+        // Try to load from Firestore with pagination
         try {
-          final querySnapshot = await _firestore
+          Query query = _firestore
               .collection('notes')
               .orderBy('timestamp', descending: true)
-              .get()
-              .timeout(
-                const Duration(seconds: 10),
-                onTimeout: () => throw Exception('Loading notes timed out'),
-              );
+              .limit(_pageSize);
 
-          // Clear local cache and update with Firestore data
-          await _notesBox.clear();
+          // If not first page, start after last document
+          if (_lastDocument != null && !refresh) {
+            query = query.startAfterDocument(_lastDocument!);
+          }
+
+          final QuerySnapshot querySnapshot = await query.get().timeout(
+            const Duration(seconds: 10),
+            onTimeout: () => throw Exception('Loading notes timed out'),
+          );
+
+          // Check if we have more notes
+          _hasMoreNotes = querySnapshot.docs.length == _pageSize;
+
+          // Update last document for next page
+          if (querySnapshot.docs.isNotEmpty) {
+            _lastDocument = querySnapshot.docs.last;
+          }
+
+          // Update local cache with Firestore data (batch operation)
+          final batch = <String, NoteLocal>{};
           for (var doc in querySnapshot.docs) {
-            final data = doc.data();
+            final data = doc.data() as Map<String, dynamic>;
             final timestamp = (data['timestamp'] as Timestamp).toDate();
 
-            await _notesBox.put(
-              doc.id,
-              NoteLocal(
-                id: doc.id,
-                title: data['title'] ?? '',
-                content: data['content'] ?? '',
-                category: data['category'],
-                timestamp: timestamp,
-                isSynced: true,
-              ),
+            batch[doc.id] = NoteLocal(
+              id: doc.id,
+              title: data['title'] ?? '',
+              content: data['content'] ?? '',
+              category: data['category'],
+              timestamp: timestamp,
+              isSynced: true,
             );
           }
+
+          // Write all at once for better performance
+          await _notesBox.putAll(batch);
 
           if (kDebugMode)
             print('Loaded ${querySnapshot.docs.length} notes from Firestore');
@@ -159,6 +285,13 @@ class NotesProvider extends ChangeNotifier {
       _notes = [];
       _setLoading(false);
     }
+  }
+
+  // Load more notes (pagination)
+  Future<void> loadMoreNotes() async {
+    if (!_hasMoreNotes || _isLoading) return;
+
+    await loadNotes();
   }
 
   Future<void> addNote(String title, String content, {String? category}) async {
@@ -363,9 +496,13 @@ class NotesProvider extends ChangeNotifier {
       if (kDebugMode)
         print('Syncing ${unsyncedNotes.length} notes to Firestore...');
 
+      // Batch operations for better performance
+      final batch = _firestore.batch();
+
       for (var note in unsyncedNotes) {
         try {
-          await _firestore.collection('notes').doc(note.id).set({
+          final docRef = _firestore.collection('notes').doc(note.id);
+          batch.set(docRef, {
             'title': note.title,
             'content': note.content,
             'timestamp': Timestamp.fromDate(note.timestamp),
@@ -375,14 +512,18 @@ class NotesProvider extends ChangeNotifier {
           note.isSynced = true;
           await note.save();
 
-          if (kDebugMode) print('Synced note: ${note.id}');
+          if (kDebugMode) print('Prepared note for sync: ${note.id}');
         } catch (e) {
-          if (kDebugMode) print('Failed to sync note ${note.id}: $e');
+          if (kDebugMode) print('Failed to prepare note ${note.id}: $e');
         }
       }
 
-      await loadNotes();
-      if (kDebugMode) print('Sync completed');
+      // Commit batch operation
+      await batch.commit();
+
+      if (kDebugMode)
+        print('Sync completed - ${unsyncedNotes.length} notes synced');
+      notifyListeners();
     } catch (e) {
       if (kDebugMode) print('Error syncing with Firestore: $e');
     }

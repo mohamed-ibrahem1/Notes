@@ -17,13 +17,32 @@ class NotesPage extends StatefulWidget {
 }
 
 class _NotesPageState extends State<NotesPage> {
+  final ScrollController _scrollController = ScrollController();
+
   @override
   void initState() {
     super.initState();
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      context.read<NotesProvider>().loadNotes();
+      context.read<NotesProvider>().loadNotes(refresh: true);
     });
+
+    // Add scroll listener for pagination
+    _scrollController.addListener(_onScroll);
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _onScroll() {
+    if (_scrollController.position.pixels >=
+        _scrollController.position.maxScrollExtent * 0.9) {
+      // Load more when user scrolls to 90% of the list
+      context.read<NotesProvider>().loadMoreNotes();
+    }
   }
 
   @override
@@ -32,15 +51,15 @@ class _NotesPageState extends State<NotesPage> {
       appBar: AppBar(title: Text(widget.category ?? 'All Notes')),
       body: Consumer<NotesProvider>(
         builder: (context, notesProvider, child) {
-          if (notesProvider.isLoading) {
-            return const Center(child: CircularProgressIndicator());
-          }
-
           final filteredNotes = widget.category != null
               ? notesProvider.notes
                     .where((note) => note.category == widget.category)
                     .toList()
               : notesProvider.notes;
+
+          if (notesProvider.isLoading && filteredNotes.isEmpty) {
+            return const Center(child: CircularProgressIndicator());
+          }
 
           if (filteredNotes.isEmpty) {
             return const Center(
@@ -68,9 +87,19 @@ class _NotesPageState extends State<NotesPage> {
           }
 
           return ListView.builder(
+            controller: _scrollController,
             padding: const EdgeInsets.all(16),
-            itemCount: filteredNotes.length,
+            itemCount:
+                filteredNotes.length + (notesProvider.hasMoreNotes ? 1 : 0),
             itemBuilder: (context, index) {
+              // Show loading indicator at the end
+              if (index == filteredNotes.length) {
+                return const Padding(
+                  padding: EdgeInsets.all(16.0),
+                  child: Center(child: CircularProgressIndicator()),
+                );
+              }
+
               final note = filteredNotes[index];
               return Slidable(
                 key: ValueKey(note.id),

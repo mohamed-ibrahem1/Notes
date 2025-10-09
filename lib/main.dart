@@ -1,4 +1,7 @@
+import 'dart:io';
+
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:provider/provider.dart';
@@ -10,6 +13,7 @@ import 'providers/auth_provider.dart';
 import 'providers/notes_provider.dart';
 import 'providers/tasks_provider.dart';
 import 'screens/biometric_auth_screen.dart';
+import 'screens/windows_password_auth_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -178,8 +182,18 @@ class MyApp extends StatelessWidget {
           useMaterial3: true,
         ),
         themeMode: ThemeMode.dark,
-        home: const BiometricAuthScreen(),
+        home: _getAuthScreen(),
       ),
     );
+  }
+
+  // Determine which authentication screen to show based on platform
+  Widget _getAuthScreen() {
+    // Use password authentication for Windows desktop
+    if (!kIsWeb && Platform.isWindows) {
+      return const WindowsPasswordAuthScreen();
+    }
+    // Use biometric authentication for mobile and other platforms
+    return const BiometricAuthScreen();
   }
 }

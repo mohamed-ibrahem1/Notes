@@ -28,11 +28,6 @@ class TasksProvider with ChangeNotifier {
   bool _isOnline = true;
   late Box<TaskLocal> _tasksBox;
 
-  // Pagination
-  static const int _pageSize = 20;
-  DocumentSnapshot? _lastDocument;
-  bool _hasMoreTasks = true;
-
   // Debounce timer for updates
   Timer? _debounceTimer;
   final Map<String, bool> _pendingUpdates = {};
@@ -43,7 +38,6 @@ class TasksProvider with ChangeNotifier {
   List<Task> get tasks => _tasks;
   bool get isLoading => _isLoading;
   bool get isOnline => _isOnline;
-  bool get hasMoreTasks => _hasMoreTasks;
 
   // Initialize Hive and connectivity monitoring
   Future<void> initializeLocal() async {
@@ -66,11 +60,26 @@ class TasksProvider with ChangeNotifier {
           // Just came online, sync with Firestore
           if (kDebugMode) print('Came online, syncing tasks with Firestore...');
           _syncWithFirestore();
+          // Enable real-time sync
+          enableRealtimeSync();
+        } else if (!_isOnline && wasOnline) {
+          // Went offline, cancel stream
+          _tasksStreamSubscription?.cancel();
         }
         notifyListeners();
       });
 
-      if (kDebugMode) print('Hive initialized for tasks, isOnline: $_isOnline');
+      // Enable real-time sync if online
+      if (_isOnline) {
+        if (kDebugMode)
+          print('🌐 Tasks: Device is online, enabling real-time sync...');
+        enableRealtimeSync();
+      } else {
+        if (kDebugMode)
+          print('📴 Tasks: Device is offline, real-time sync NOT enabled');
+      }
+
+      if (kDebugMode) print('✅ Tasks: Hive initialized, isOnline: $_isOnline');
     } catch (e) {
       if (kDebugMode) print('Error initializing Hive for tasks: $e');
     }
@@ -80,10 +89,8 @@ class TasksProvider with ChangeNotifier {
     // Prevent concurrent loads
     if (_isLoading) return;
 
-    // If refreshing, reset pagination
+    // If refreshing, clear local cache
     if (refresh) {
-      _lastDocument = null;
-      _hasMoreTasks = true;
       await _tasksBox.clear();
     }
 
@@ -92,32 +99,19 @@ class TasksProvider with ChangeNotifier {
 
     try {
       if (_isOnline) {
-        // Try to load from Firestore with pagination
+        // Load ALL tasks from Firestore on initial load (no pagination for tasks)
+        // Real-time sync will handle updates after this
         try {
-          Query query = _firestore
+          final QuerySnapshot snapshot = await _firestore
               .collection('tasks')
               .orderBy('timestamp', descending: true)
-              .limit(_pageSize);
+              .get()
+              .timeout(
+                const Duration(seconds: 10),
+                onTimeout: () => throw Exception('Loading tasks timed out'),
+              );
 
-          // If not first page, start after last document
-          if (_lastDocument != null && !refresh) {
-            query = query.startAfterDocument(_lastDocument!);
-          }
-
-          final QuerySnapshot snapshot = await query.get().timeout(
-            const Duration(seconds: 10),
-            onTimeout: () => throw Exception('Loading tasks timed out'),
-          );
-
-          // Check if we have more tasks
-          _hasMoreTasks = snapshot.docs.length == _pageSize;
-
-          // Update last document for next page
-          if (snapshot.docs.isNotEmpty) {
-            _lastDocument = snapshot.docs.last;
-          }
-
-          // Update local cache with Firestore data (batch operation)
+          // Update local cache with ALL Firestore data (batch operation)
           final batch = <String, TaskLocal>{};
           for (var doc in snapshot.docs) {
             final data = doc.data() as Map<String, dynamic>;
@@ -136,7 +130,9 @@ class TasksProvider with ChangeNotifier {
           await _tasksBox.putAll(batch);
 
           if (kDebugMode)
-            print('Loaded ${snapshot.docs.length} tasks from Firestore');
+            print(
+              'Loaded ${snapshot.docs.length} tasks from Firestore (all tasks)',
+            );
         } catch (e) {
           if (kDebugMode)
             print('Error loading from Firestore: $e, using local cache');
@@ -168,16 +164,22 @@ class TasksProvider with ChangeNotifier {
     }
   }
 
-  // Load more tasks (pagination)
+  // Tasks don't use pagination - all tasks are loaded via real-time sync
+  // This method is kept for compatibility but does nothing
   Future<void> loadMoreTasks() async {
-    if (!_hasMoreTasks || _isLoading) return;
-    await loadTasks();
+    // No-op: Real-time sync handles all tasks automatically
   }
 
   Future<void> addTask(String description) async {
     try {
       final timestamp = DateTime.now();
       final id = DateTime.now().millisecondsSinceEpoch.toString();
+
+      if (kDebugMode) {
+        print('➕ Tasks: Adding new task with ID: $id');
+        print('➕ Tasks: Description: "$description"');
+        print('➕ Tasks: isOnline: $_isOnline');
+      }
 
       // Save locally immediately
       final localTask = TaskLocal(
@@ -188,6 +190,8 @@ class TasksProvider with ChangeNotifier {
         isSynced: false,
       );
       await _tasksBox.put(id, localTask);
+
+      if (kDebugMode) print('✅ Tasks: Saved to local cache');
 
       // Try to sync to Firestore if online
       if (_isOnline) {
@@ -202,18 +206,21 @@ class TasksProvider with ChangeNotifier {
           localTask.isSynced = true;
           await localTask.save();
 
-          if (kDebugMode) print('Task added and synced to Firestore');
+          if (kDebugMode) print('✅ Tasks: Synced to Firestore successfully');
         } catch (e) {
-          if (kDebugMode) print('Task added locally, will sync later: $e');
+          if (kDebugMode) print('⚠️ Tasks: Added locally, will sync later: $e');
         }
       } else {
-        if (kDebugMode) print('Task added locally (offline)');
+        if (kDebugMode) print('📴 Tasks: Added locally (offline)');
       }
 
       // Reload tasks from local cache
       await loadTasks();
+
+      if (kDebugMode)
+        print('✅ Tasks: Task list reloaded, total tasks: ${_tasks.length}');
     } catch (e) {
-      debugPrint('Error adding task: $e');
+      if (kDebugMode) print('❌ Tasks: Error adding task: $e');
       rethrow;
     }
   }
@@ -385,53 +392,111 @@ class TasksProvider with ChangeNotifier {
 
   // Enable real-time Firestore listener
   void enableRealtimeSync() {
-    if (_tasksStreamSubscription != null) return;
+    if (kDebugMode) {
+      print('🔄 Tasks: enableRealtimeSync() called');
+      print(
+        '🔄 Tasks: Existing subscription = ${_tasksStreamSubscription != null}',
+      );
+    }
+
+    if (_tasksStreamSubscription != null) {
+      if (kDebugMode) print('⚠️ Tasks: Subscription already exists, skipping');
+      return;
+    }
+
+    if (kDebugMode) print('🔄 Tasks: Setting up Firestore listener...');
 
     _tasksStreamSubscription = _firestore
         .collection('tasks')
         .orderBy('timestamp', descending: true)
-        .limit(_pageSize)
         .snapshots()
-        .listen((snapshot) async {
-          try {
-            // Update local cache with real-time data
-            final batch = <String, TaskLocal>{};
-            for (var doc in snapshot.docs) {
-              final data = doc.data();
-              final timestamp = (data['timestamp'] as Timestamp).toDate();
-
-              batch[doc.id] = TaskLocal(
-                id: doc.id,
-                description: data['description'] ?? '',
-                done: data['done'] ?? false,
-                timestamp: timestamp,
-                isSynced: true,
+        .listen(
+          (snapshot) async {
+            if (kDebugMode) {
+              print(
+                '📥 Tasks: Snapshot received - ${snapshot.docs.length} total docs, ${snapshot.docChanges.length} changes',
               );
             }
 
-            await _tasksBox.putAll(batch);
+            try {
+              // Process only document changes (more efficient)
+              for (var change in snapshot.docChanges) {
+                final data = change.doc.data();
+                if (data == null) continue;
 
-            // Update in-memory list
-            _tasks =
-                _tasksBox.values
-                    .map(
-                      (local) => Task(
-                        id: local.id,
-                        description: local.description,
-                        done: local.done,
-                        timestamp: Timestamp.fromDate(local.timestamp),
+                final timestamp = (data['timestamp'] as Timestamp).toDate();
+
+                switch (change.type) {
+                  case DocumentChangeType.added:
+                  case DocumentChangeType.modified:
+                    // Update or add to local cache
+                    await _tasksBox.put(
+                      change.doc.id,
+                      TaskLocal(
+                        id: change.doc.id,
+                        description: data['description'] ?? '',
+                        done: data['done'] ?? false,
+                        timestamp: timestamp,
+                        isSynced: true,
                       ),
-                    )
-                    .toList()
-                  ..sort((a, b) => b.timestamp.compareTo(a.timestamp));
+                    );
+                    if (kDebugMode) {
+                      print(
+                        '✅ Tasks Real-time: ${change.type.name} task ${change.doc.id} - "${data['description']}"',
+                      );
+                    }
+                    break;
+                  case DocumentChangeType.removed:
+                    // Remove from local cache
+                    await _tasksBox.delete(change.doc.id);
+                    if (kDebugMode) {
+                      print(
+                        '🗑️ Tasks Real-time: removed task ${change.doc.id}',
+                      );
+                    }
+                    break;
+                }
+              }
 
-            notifyListeners();
-            if (kDebugMode)
-              print('Real-time sync: Updated ${snapshot.docs.length} tasks');
-          } catch (e) {
-            if (kDebugMode) print('Error in real-time sync: $e');
-          }
-        });
+              // Update in-memory list from local cache
+              final previousCount = _tasks.length;
+              _tasks =
+                  _tasksBox.values
+                      .map(
+                        (local) => Task(
+                          id: local.id,
+                          description: local.description,
+                          done: local.done,
+                          timestamp: Timestamp.fromDate(local.timestamp),
+                        ),
+                      )
+                      .toList()
+                    ..sort((a, b) => b.timestamp.compareTo(a.timestamp));
+
+              if (kDebugMode) {
+                print(
+                  '🔄 Tasks: Updated in-memory list from $previousCount to ${_tasks.length} tasks',
+                );
+              }
+
+              notifyListeners();
+
+              if (kDebugMode && snapshot.docChanges.isNotEmpty) {
+                print(
+                  '✅ Tasks Real-time sync: ${snapshot.docChanges.length} changes processed',
+                );
+              }
+            } catch (e) {
+              if (kDebugMode) print('❌ Tasks: Error in real-time sync: $e');
+            }
+          },
+          onError: (error) {
+            if (kDebugMode) print('❌ Tasks: Real-time sync error: $error');
+          },
+        );
+
+    if (kDebugMode)
+      print('✅ Tasks: Real-time sync enabled and listener active');
   }
 
   // Disable real-time Firestore listener
