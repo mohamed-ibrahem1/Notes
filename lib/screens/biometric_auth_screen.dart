@@ -6,7 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:local_auth/error_codes.dart' as auth_error;
 import 'package:local_auth/local_auth.dart';
 
-import 'main_scaffold.dart';
+import 'app_loading_screen.dart';
 
 class BiometricAuthScreen extends StatefulWidget {
   const BiometricAuthScreen({Key? key}) : super(key: key);
@@ -113,8 +113,14 @@ class _BiometricAuthScreenState extends State<BiometricAuthScreen>
         ),
       );
 
-      if (didAuthenticate && mounted) {
-        _navigateToMainApp();
+      if (didAuthenticate) {
+        if (mounted) {
+          // Add a small delay before navigation to ensure proper cleanup
+          await Future.delayed(const Duration(milliseconds: 300));
+          if (mounted) {
+            _navigateToMainApp();
+          }
+        }
       }
     } on PlatformException catch (e) {
       debugPrint('Authentication error: $e');
@@ -195,9 +201,16 @@ class _BiometricAuthScreenState extends State<BiometricAuthScreen>
   }
 
   void _navigateToMainApp() {
-    Navigator.of(context).pushReplacement(
-      MaterialPageRoute(builder: (context) => const MainScaffold()),
-    );
+    if (!mounted) return;
+
+    // Navigate to loading screen which will handle data loading
+    Future.microtask(() {
+      if (mounted) {
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute(builder: (context) => const AppLoadingScreen()),
+        );
+      }
+    });
   }
 
   String _getBiometricIcon() {

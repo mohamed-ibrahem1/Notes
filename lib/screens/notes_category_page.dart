@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_slidable/flutter_slidable.dart';
 import 'package:provider/provider.dart';
 
 import '../models/note.dart';
@@ -36,8 +37,19 @@ class _NotesCategoryPageState extends State<NotesCategoryPage> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (!_isInitialized) {
-      _loadNotes();
       _isInitialized = true;
+      // Schedule the load for after the current frame to avoid calling setState during build
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _loadNotesIfNeeded();
+      });
+    }
+  }
+
+  Future<void> _loadNotesIfNeeded() async {
+    final notesProvider = Provider.of<NotesProvider>(context, listen: false);
+    // Only load if not already loading and no data exists
+    if (!notesProvider.isLoading && notesProvider.notes.isEmpty) {
+      await notesProvider.loadNotes();
     }
   }
 
@@ -60,19 +72,25 @@ class _NotesCategoryPageState extends State<NotesCategoryPage> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
     return Scaffold(
       appBar: AppBar(
-        title: const Text(
+        title: Text(
           'Notes',
-          style: TextStyle(fontSize: 30, fontWeight: FontWeight.bold),
+          style: theme.textTheme.headlineMedium?.copyWith(
+            fontWeight: FontWeight.bold,
+          ),
         ),
         actions: [
           Consumer<NotesProvider>(
             builder: (context, notesProvider, child) {
               if (notesProvider.notes.isNotEmpty) {
                 return IconButton(
-                  icon: const Icon(Icons.delete_sweep),
+                  icon: const Icon(Icons.delete_sweep_outlined),
                   onPressed: () => _showClearAllDialog(context),
+                  tooltip: 'Clear all notes',
                 );
               }
               return const SizedBox.shrink();
@@ -83,36 +101,36 @@ class _NotesCategoryPageState extends State<NotesCategoryPage> {
       body: Consumer<NotesProvider>(
         builder: (context, notesProvider, child) {
           if (notesProvider.isLoading) {
-            return const Center(child: CircularProgressIndicator());
+            return Center(
+              child: CircularProgressIndicator(color: colorScheme.primary),
+            );
           }
-
-          final categories = notesProvider.categories;
 
           return RefreshIndicator(
             onRefresh: _loadNotes,
+            color: colorScheme.primary,
             child: Column(
               children: [
-                // Search Bar
-                Container(
+                // M3 Search Bar
+                Padding(
                   padding: const EdgeInsets.all(16),
-                  child: TextField(
+                  child: SearchBar(
                     controller: _searchController,
                     focusNode: _searchFocusNode,
                     onChanged: _onSearchChanged,
-                    decoration: InputDecoration(
-                      hintText: 'Search',
-                      prefixIcon: const Icon(Icons.search),
-                      suffixIcon: notesProvider.isSearching
-                          ? IconButton(
+                    hintText: 'Search notes',
+                    leading: const Icon(Icons.search),
+                    trailing: notesProvider.isSearching
+                        ? [
+                            IconButton(
                               icon: const Icon(Icons.clear),
                               onPressed: _clearSearch,
-                            )
-                          : null,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      filled: true,
-                      fillColor: Theme.of(context).colorScheme.surface,
+                            ),
+                          ]
+                        : null,
+                    elevation: WidgetStateProperty.all(0),
+                    backgroundColor: WidgetStateProperty.all(
+                      colorScheme.surfaceContainerHighest,
                     ),
                   ),
                 ),
@@ -120,45 +138,57 @@ class _NotesCategoryPageState extends State<NotesCategoryPage> {
                 // Content
                 Expanded(
                   child: notesProvider.isSearching
-                      ? _buildSearchResults(notesProvider)
-                      : _buildCategoryList(notesProvider),
+                      ? _buildSearchResults(notesProvider, theme, colorScheme)
+                      : _buildCategoryList(notesProvider, theme, colorScheme),
                 ),
               ],
             ),
           );
         },
       ),
-      floatingActionButton: Transform.scale(
-        scale: 1.25,
-        child: FloatingActionButton(
-          onPressed: () => _showCreateCategoryDialog(context),
-          child: const Icon(Icons.add, size: 40),
-        ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => _showCreateCategoryDialog(context),
+        icon: const Icon(Icons.create_new_folder_outlined),
+        label: const Text('New Category'),
       ),
     );
   }
 
-  Widget _buildSearchResults(NotesProvider notesProvider) {
+  Widget _buildSearchResults(
+    NotesProvider notesProvider,
+    ThemeData theme,
+    ColorScheme colorScheme,
+  ) {
     if (notesProvider.searchResults.isEmpty) {
       return Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Icon(Icons.search_off, size: 80, color: Colors.grey),
-            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.all(24),
+              decoration: BoxDecoration(
+                color: colorScheme.surfaceContainerHighest,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                Icons.search_off,
+                size: 64,
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 24),
             Text(
               'No results found',
-              style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                color: Colors.grey,
-                fontWeight: FontWeight.w500,
+              style: theme.textTheme.titleLarge?.copyWith(
+                color: colorScheme.onSurfaceVariant,
               ),
             ),
             const SizedBox(height: 8),
             Text(
               'Try different keywords',
-              style: Theme.of(
-                context,
-              ).textTheme.bodyLarge?.copyWith(color: Colors.grey),
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+              ),
             ),
           ],
         ),
@@ -166,126 +196,237 @@ class _NotesCategoryPageState extends State<NotesCategoryPage> {
     }
 
     return ListView.builder(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      padding: const EdgeInsets.all(16),
       itemCount: notesProvider.searchResults.length,
       itemBuilder: (context, index) {
         final note = notesProvider.searchResults[index];
-        return Card(
-          elevation: 1,
-          margin: const EdgeInsets.only(bottom: 8),
-          child: ListTile(
-            leading: const Icon(Icons.note, size: 24),
-            title: Text(
-              note.title,
-              style: const TextStyle(fontWeight: FontWeight.w600),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Container(
+            decoration: BoxDecoration(
+              color: colorScheme.surfaceContainerHighest,
+              borderRadius: BorderRadius.circular(16),
             ),
-            subtitle: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  note.content,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                if (note.category != null) ...[
-                  const SizedBox(height: 4),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Theme.of(context).primaryColor.withOpacity(0.1),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Text(
-                      note.category!,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: Theme.of(context).primaryColor,
-                        fontWeight: FontWeight.w500,
+            child: InkWell(
+              onTap: () => _navigateToEditNote(context, note),
+              borderRadius: BorderRadius.circular(16),
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      note.title,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
                       ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                  ),
-                ],
-              ],
+                    const SizedBox(height: 8),
+                    Text(
+                      note.content,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    if (note.category != null) ...[
+                      const SizedBox(height: 12),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: colorScheme.primary.withOpacity(0.12),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          note.category!,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: colorScheme.primary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
             ),
-            trailing: const Icon(Icons.arrow_forward_ios, size: 16),
-            onTap: () => _navigateToEditNote(context, note),
           ),
         );
       },
     );
   }
 
-  Widget _buildCategoryList(NotesProvider notesProvider) {
+  Widget _buildCategoryList(
+    NotesProvider notesProvider,
+    ThemeData theme,
+    ColorScheme colorScheme,
+  ) {
     final categories = notesProvider.categories;
 
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
         // All Notes card
-        Card(
-          elevation: 2,
-          margin: const EdgeInsets.only(bottom: 12),
-          child: ListTile(
-            leading: const Icon(Icons.note, size: 32),
-            title: const Text(
-              'All Notes',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
-            ),
-            subtitle: Text('${notesProvider.notes.length} notes'),
-            trailing: const Icon(Icons.arrow_forward_ios),
+        Container(
+          margin: const EdgeInsets.only(bottom: 20),
+          decoration: BoxDecoration(
+            color: colorScheme.surfaceContainerHighest,
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: InkWell(
             onTap: () => _navigateToNotes(context, null),
+            borderRadius: BorderRadius.circular(20),
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: colorScheme.primary.withOpacity(0.12),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(
+                      Icons.note_outlined,
+                      size: 32,
+                      color: colorScheme.primary,
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'All Notes',
+                          style: theme.textTheme.titleLarge?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          '${notesProvider.notes.length} notes',
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Icon(
+                    Icons.arrow_forward_ios,
+                    size: 20,
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ],
+              ),
+            ),
           ),
         ),
 
         // Categories section
         if (categories.isNotEmpty) ...[
-          const SizedBox(height: 16),
-          const Text(
-            'Categories',
-            style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+          Padding(
+            padding: const EdgeInsets.only(left: 4, bottom: 12),
+            child: Text(
+              'Categories',
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.bold,
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ),
           ),
-          const SizedBox(height: 8),
           ...categories.map((category) {
             final notesCount = notesProvider
                 .getNotesByCategory(category)
                 .length;
-            return Card(
-              elevation: 1,
-              margin: const EdgeInsets.only(bottom: 8),
-              child: ListTile(
-                leading: const Icon(Icons.folder, size: 28),
-                title: Text(
-                  category,
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w500,
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Slidable(
+                key: ValueKey(category),
+                endActionPane: ActionPane(
+                  motion: const DrawerMotion(),
+                  extentRatio: 0.25,
+                  dismissible: DismissiblePane(
+                    onDismissed: () {
+                      _deleteCategoryWithUndo(context, category, notesCount);
+                    },
                   ),
-                ),
-                subtitle: Text('$notesCount notes'),
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    IconButton(
-                      icon: const Icon(
-                        Icons.delete,
-                        color: Colors.red,
-                        size: 20,
-                      ),
-                      onPressed: () => _showDeleteCategoryDialog(
-                        context,
-                        category,
-                        notesCount,
-                      ),
+                    SlidableAction(
+                      onPressed: (context) {
+                        _deleteCategoryWithUndo(context, category, notesCount);
+                      },
+                      backgroundColor: colorScheme.error,
+                      foregroundColor: colorScheme.onError,
+                      icon: Icons.delete_outline,
+                      label: 'Delete',
+                      borderRadius: BorderRadius.circular(16),
+                      padding: const EdgeInsets.symmetric(vertical: 12),
                     ),
-                    const Icon(Icons.arrow_forward_ios),
                   ],
                 ),
-                onTap: () => _navigateToNotes(context, category),
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: colorScheme.surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: InkWell(
+                    onTap: () => _navigateToNotes(context, category),
+                    borderRadius: BorderRadius.circular(16),
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              color: colorScheme.secondary.withOpacity(0.12),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Icon(
+                              Icons.folder_outlined,
+                              size: 24,
+                              color: colorScheme.secondary,
+                            ),
+                          ),
+                          const SizedBox(width: 16),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  category,
+                                  style: theme.textTheme.titleMedium?.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  '$notesCount notes',
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    color: colorScheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Icon(
+                            Icons.arrow_forward_ios,
+                            size: 16,
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
               ),
             );
           }).toList(),
@@ -293,25 +434,37 @@ class _NotesCategoryPageState extends State<NotesCategoryPage> {
 
         // Empty state
         if (categories.isEmpty && notesProvider.notes.isEmpty)
-          const Center(
+          Center(
             child: Padding(
-              padding: EdgeInsets.all(32),
+              padding: const EdgeInsets.all(32),
               child: Column(
                 children: [
-                  Icon(Icons.note_outlined, size: 80, color: Colors.grey),
-                  SizedBox(height: 16),
-                  Text(
-                    'No notes yet',
-                    style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w500,
-                      color: Colors.grey,
+                  Container(
+                    padding: const EdgeInsets.all(24),
+                    decoration: BoxDecoration(
+                      color: colorScheme.surfaceContainerHighest,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      Icons.note_outlined,
+                      size: 64,
+                      color: colorScheme.onSurfaceVariant,
                     ),
                   ),
-                  SizedBox(height: 8),
+                  const SizedBox(height: 24),
+                  Text(
+                    'No notes yet',
+                    style: theme.textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
                   Text(
                     'Create your first note to get started',
-                    style: TextStyle(fontSize: 16, color: Colors.grey),
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                    ),
                   ),
                 ],
               ),
@@ -375,68 +528,27 @@ class _NotesCategoryPageState extends State<NotesCategoryPage> {
     }
   }
 
-  Future<void> _showDeleteCategoryDialog(
+  void _deleteCategoryWithUndo(
     BuildContext context,
     String category,
     int notesCount,
-  ) async {
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text('Delete "$category"'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('This will permanently delete:'),
-            const SizedBox(height: 8),
-            Text('• The "$category" category'),
-            Text('• All $notesCount notes in this category'),
-            const SizedBox(height: 16),
-            const Text(
-              'This action cannot be undone.',
-              style: TextStyle(fontWeight: FontWeight.bold, color: Colors.red),
-            ),
-          ],
+  ) {
+    final notesProvider = Provider.of<NotesProvider>(context, listen: false);
+    final messenger = ScaffoldMessenger.of(context);
+
+    // Delete the category and its notes immediately
+    notesProvider.deleteCategoryAndNotes(category);
+
+    // Show snackbar notification
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          'Category "$category" and $notesCount ${notesCount == 1 ? 'note' : 'notes'} deleted',
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            style: TextButton.styleFrom(foregroundColor: Colors.red),
-            child: const Text('Delete'),
-          ),
-        ],
+        duration: const Duration(seconds: 3),
+        backgroundColor: Colors.red,
       ),
     );
-
-    if (confirm == true && mounted) {
-      try {
-        final notesProvider = Provider.of<NotesProvider>(
-          context,
-          listen: false,
-        );
-        await notesProvider.deleteCategoryAndNotes(category);
-
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Category "$category" deleted'),
-              backgroundColor: Colors.red,
-            ),
-          );
-        }
-      } catch (e) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Failed to delete category')),
-          );
-        }
-      }
-    }
   }
 
   Future<void> _showCreateCategoryDialog(BuildContext context) async {

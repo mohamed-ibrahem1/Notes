@@ -42,20 +42,37 @@ class _AddEditNotePageState extends State<AddEditNotePage> {
 
   bool get _isEditing => widget.note != null;
 
+  void _clearContent() {
+    setState(() {
+      _contentController.clear();
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
     return Scaffold(
       appBar: AppBar(
-        title: Text(_isEditing ? 'Edit Note' : 'Add Note'),
+        title: Text(
+          _isEditing ? 'Edit Note' : 'Add Note',
+          style: theme.textTheme.titleLarge?.copyWith(
+            fontWeight: FontWeight.bold,
+          ),
+        ),
         actions: [
           if (_isLoading)
-            const Center(
+            Center(
               child: Padding(
-                padding: EdgeInsets.all(16),
+                padding: const EdgeInsets.all(16),
                 child: SizedBox(
                   width: 20,
                   height: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2),
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: colorScheme.primary,
+                  ),
                 ),
               ),
             )
@@ -64,9 +81,9 @@ class _AddEditNotePageState extends State<AddEditNotePage> {
               onPressed: _saveNote,
               child: Text(
                 _isEditing ? 'Update' : 'Save',
-                style: const TextStyle(
-                  fontSize: 16,
+                style: theme.textTheme.labelLarge?.copyWith(
                   fontWeight: FontWeight.bold,
+                  color: colorScheme.primary,
                 ),
               ),
             ),
@@ -76,35 +93,123 @@ class _AddEditNotePageState extends State<AddEditNotePage> {
         padding: const EdgeInsets.all(16),
         child: Column(
           children: [
+            // Category field
             TextField(
               controller: _categoryController,
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 labelText: 'Category (optional)',
-                border: OutlineInputBorder(),
-                prefixIcon: Icon(Icons.category),
+                labelStyle: theme.textTheme.bodyLarge?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide(color: colorScheme.outline),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide(color: colorScheme.outline),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide(color: colorScheme.primary, width: 2),
+                ),
+                prefixIcon: Icon(
+                  Icons.folder_outlined,
+                  color: colorScheme.onSurfaceVariant,
+                ),
+                filled: true,
+                fillColor: colorScheme.surfaceContainerHighest,
               ),
+              style: theme.textTheme.bodyLarge,
             ),
             const SizedBox(height: 16),
+            // Title field
             TextField(
               controller: _titleController,
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 labelText: 'Title',
-                border: OutlineInputBorder(),
-                prefixIcon: Icon(Icons.title),
+                labelStyle: theme.textTheme.bodyLarge?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide(color: colorScheme.outline),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide(color: colorScheme.outline),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide(color: colorScheme.primary, width: 2),
+                ),
+                prefixIcon: Icon(
+                  Icons.title_outlined,
+                  color: colorScheme.onSurfaceVariant,
+                ),
+                filled: true,
+                fillColor: colorScheme.surfaceContainerHighest,
               ),
+              style: theme.textTheme.bodyLarge,
             ),
             const SizedBox(height: 16),
+            // Content field header with Clear button
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  'Content',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: colorScheme.onSurface,
+                  ),
+                ),
+                TextButton.icon(
+                  onPressed: _clearContent,
+                  icon: Icon(Icons.clear, size: 18, color: colorScheme.error),
+                  label: Text(
+                    'Clear',
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      color: colorScheme.error,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            // Content field
             Expanded(
               child: TextField(
                 controller: _contentController,
-                decoration: const InputDecoration(
-                  labelText: 'Content',
-                  border: OutlineInputBorder(),
-                  alignLabelWithHint: true,
+                decoration: InputDecoration(
+                  hintText: 'Write your note here...',
+                  hintStyle: theme.textTheme.bodyLarge?.copyWith(
+                    color: colorScheme.onSurfaceVariant.withOpacity(0.6),
+                  ),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide(color: colorScheme.outline),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide(color: colorScheme.outline),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide(
+                      color: colorScheme.primary,
+                      width: 2,
+                    ),
+                  ),
+                  filled: true,
+                  fillColor: colorScheme.surfaceContainerHighest,
+                  contentPadding: const EdgeInsets.all(16),
                 ),
                 maxLines: null,
                 expands: true,
                 textAlignVertical: TextAlignVertical.top,
+                style: theme.textTheme.bodyLarge,
               ),
             ),
           ],
@@ -117,10 +222,15 @@ class _AddEditNotePageState extends State<AddEditNotePage> {
     final title = _titleController.text.trim();
     final content = _contentController.text.trim();
     final category = _categoryController.text.trim();
+    final colorScheme = Theme.of(context).colorScheme;
 
     if (title.isEmpty || content.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Title and content cannot be empty')),
+        SnackBar(
+          content: const Text('Title and content cannot be empty'),
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: colorScheme.error,
+        ),
       );
       return;
     }
@@ -154,14 +264,20 @@ class _AddEditNotePageState extends State<AddEditNotePage> {
                   ? 'Note updated successfully'
                   : 'Note added successfully',
             ),
+            behavior: SnackBarBehavior.floating,
+            backgroundColor: colorScheme.primary,
           ),
         );
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Error: ${e.toString()}')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error: ${e.toString()}'),
+            behavior: SnackBarBehavior.floating,
+            backgroundColor: colorScheme.error,
+          ),
+        );
       }
     } finally {
       if (mounted) {

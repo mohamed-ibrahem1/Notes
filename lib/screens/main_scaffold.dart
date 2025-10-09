@@ -13,25 +13,54 @@ class MainScaffold extends StatefulWidget {
 class _MainScaffoldState extends State<MainScaffold> {
   int _currentIndex = 0;
 
-  final List<Widget> _pages = [TasksPage(), NotesCategoryPage()];
+  // Build the current page widget based on selection
+  Widget _getCurrentPage() {
+    switch (_currentIndex) {
+      case 0:
+        return const TasksPage();
+      case 1:
+        return const NotesCategoryPage();
+      default:
+        return const TasksPage();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
     return Scaffold(
-      body: IndexedStack(index: _currentIndex, children: _pages),
+      body: _getCurrentPage(),
       bottomNavigationBar: NavigationBar(
-        height: 65,
         selectedIndex: _currentIndex,
         onDestinationSelected: (index) => setState(() => _currentIndex = index),
-        destinations: const [
+        backgroundColor: colorScheme.surface,
+        indicatorColor: colorScheme.secondaryContainer,
+        elevation: 3,
+        height: 80,
+        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+        destinations: [
           NavigationDestination(
-            icon: Icon(Icons.task_alt_outlined, size: 30),
-            selectedIcon: Icon(Icons.task_alt, size: 30),
+            icon: Icon(
+              Icons.check_circle_outline,
+              color: colorScheme.onSurfaceVariant,
+            ),
+            selectedIcon: Icon(
+              Icons.check_circle,
+              color: colorScheme.onSecondaryContainer,
+            ),
             label: 'Tasks',
           ),
           NavigationDestination(
-            icon: Icon(Icons.edit_note_outlined, size: 30),
-            selectedIcon: Icon(Icons.edit_note, size: 30),
+            icon: Icon(
+              Icons.note_outlined,
+              color: colorScheme.onSurfaceVariant,
+            ),
+            selectedIcon: Icon(
+              Icons.note,
+              color: colorScheme.onSecondaryContainer,
+            ),
             label: 'Notes',
           ),
         ],

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_slidable/flutter_slidable.dart';
 import 'package:provider/provider.dart';
 
+import '../core/design_tokens.dart';
 import '../models/note.dart';
 import '../providers/notes_provider.dart';
 import 'add_edit_note_page.dart';
@@ -27,12 +29,7 @@ class _NotesPageState extends State<NotesPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          widget.category ?? 'All Notes',
-          style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
-        ),
-      ),
+      appBar: AppBar(title: Text(widget.category ?? 'All Notes')),
       body: Consumer<NotesProvider>(
         builder: (context, notesProvider, child) {
           if (notesProvider.isLoading) {
@@ -75,57 +72,128 @@ class _NotesPageState extends State<NotesPage> {
             itemCount: filteredNotes.length,
             itemBuilder: (context, index) {
               final note = filteredNotes[index];
-              return Card(
-                elevation: 2,
-                margin: const EdgeInsets.only(bottom: 12),
-                child: ListTile(
-                  contentPadding: const EdgeInsets.all(16),
-                  title: Text(
-                    note.title,
-                    style: const TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w600,
+              return Slidable(
+                key: ValueKey(note.id),
+                endActionPane: ActionPane(
+                  motion: const DrawerMotion(),
+                  extentRatio: 0.25,
+                  dismissible: DismissiblePane(
+                    onDismissed: () {
+                      _deleteNoteWithUndo(context, note);
+                    },
+                  ),
+                  children: [
+                    SlidableAction(
+                      onPressed: (context) {
+                        _deleteNoteWithUndo(context, note);
+                      },
+                      backgroundColor: Colors.red,
+                      foregroundColor: Colors.white,
+                      icon: Icons.delete,
+                      label: 'Delete',
+                      borderRadius: BorderRadius.circular(12),
+                      padding: const EdgeInsets.symmetric(vertical: 12),
                     ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                  ],
+                ),
+                child: Container(
+                  margin: const EdgeInsets.only(bottom: DesignTokens.spacing12),
+                  decoration: BoxDecoration(
+                    color: Theme.of(
+                      context,
+                    ).colorScheme.surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(
+                      DesignTokens.radiusLarge,
+                    ),
                   ),
-                  subtitle: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const SizedBox(height: 8),
-                      Text(
-                        note.content,
-                        style: const TextStyle(fontSize: 14),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
+                  child: InkWell(
+                    onTap: () => _navigateToEditNote(context, note),
+                    borderRadius: BorderRadius.circular(
+                      DesignTokens.radiusLarge,
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(DesignTokens.spacing16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            note.title,
+                            style: Theme.of(context).textTheme.titleMedium
+                                ?.copyWith(fontWeight: FontWeight.w600),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          const SizedBox(height: DesignTokens.spacing8),
+                          Text(
+                            note.content,
+                            style: Theme.of(context).textTheme.bodyMedium
+                                ?.copyWith(
+                                  color: Theme.of(
+                                    context,
+                                  ).colorScheme.onSurface.withOpacity(0.7),
+                                ),
+                            maxLines: 3,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          const SizedBox(height: DesignTokens.spacing12),
+                          Row(
+                            children: [
+                              Text(
+                                _formatDate(note.timestamp.toDate()),
+                                style: Theme.of(context).textTheme.labelSmall
+                                    ?.copyWith(
+                                      color: Theme.of(
+                                        context,
+                                      ).colorScheme.onSurface.withOpacity(0.5),
+                                      letterSpacing: 0.2,
+                                    ),
+                              ),
+                              if (note.category != null) ...[
+                                const Spacer(),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: DesignTokens.spacing12,
+                                    vertical: DesignTokens.spacing4,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: Theme.of(
+                                      context,
+                                    ).colorScheme.primary.withOpacity(0.12),
+                                    borderRadius: BorderRadius.circular(
+                                      DesignTokens.radiusFull,
+                                    ),
+                                  ),
+                                  child: Text(
+                                    note.category!,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .labelSmall
+                                        ?.copyWith(
+                                          color: Theme.of(
+                                            context,
+                                          ).colorScheme.primary,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: 8),
-                      Text(
-                        _formatDate(note.timestamp.toDate()),
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: Colors.grey,
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
-                  trailing: IconButton(
-                    onPressed: () => _showDeleteDialog(context, note),
-                    icon: const Icon(Icons.delete, color: Colors.red, size: 24),
-                  ),
-                  onTap: () => _navigateToEditNote(context, note),
                 ),
               );
             },
           );
         },
       ),
-      floatingActionButton: Transform.scale(
-        scale: 1.25,
-        child: FloatingActionButton(
-          onPressed: () => _navigateToAddNote(context),
-          child: const Icon(Icons.add, size: 40),
-        ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => _navigateToAddNote(context),
+        icon: const Icon(Icons.add),
+        label: const Text('New Note'),
+        elevation: 2,
       ),
     );
   }
@@ -146,32 +214,54 @@ class _NotesPageState extends State<NotesPage> {
     );
   }
 
-  void _showDeleteDialog(BuildContext context, Note note) {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Delete Note'),
-        content: Text('Are you sure you want to delete "${note.title}"?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () {
-              context.read<NotesProvider>().deleteNote(note.id);
-              Navigator.pop(context);
-              ScaffoldMessenger.of(context).showSnackBar(
+  void _deleteNoteWithUndo(BuildContext context, Note note) {
+    final notesProvider = context.read<NotesProvider>();
+    final messenger = ScaffoldMessenger.of(context);
+
+    // Store note data before deletion
+    final String noteTitle = note.title;
+    final String noteContent = note.content;
+    final String? noteCategory = note.category;
+
+    // Delete the note immediately
+    notesProvider.deleteNote(note.id);
+
+    // Show snackbar with undo option
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          'Note deleted: "${noteTitle.length > 30 ? '${noteTitle.substring(0, 30)}...' : noteTitle}"',
+        ),
+        duration: const Duration(seconds: 4),
+        action: SnackBarAction(
+          label: 'Undo',
+          onPressed: () async {
+            // Restore the deleted note
+            messenger.clearSnackBars();
+            try {
+              await notesProvider.addNote(
+                noteTitle,
+                noteContent,
+                category: noteCategory,
+              );
+              messenger.showSnackBar(
+                const SnackBar(
+                  content: Text('Note restored successfully'),
+                  duration: Duration(seconds: 2),
+                  backgroundColor: Colors.green,
+                ),
+              );
+            } catch (e) {
+              messenger.showSnackBar(
                 SnackBar(
-                  content: Text('Note "${note.title}" deleted'),
+                  content: Text('Failed to restore note: $e'),
+                  duration: const Duration(seconds: 2),
                   backgroundColor: Colors.red,
                 ),
               );
-            },
-            style: TextButton.styleFrom(foregroundColor: Colors.red),
-            child: const Text('Delete'),
-          ),
-        ],
+            }
+          },
+        ),
       ),
     );
   }

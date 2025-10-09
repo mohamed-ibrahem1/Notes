@@ -1,17 +1,54 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
+import 'package:hive_flutter/hive_flutter.dart';
 
 import '../models/note.dart';
+import '../models/note_local.dart';
 
 class NotesProvider extends ChangeNotifier {
   List<Note> _notes = [];
   bool _isLoading = false;
+  bool _isOnline = true;
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  late Box<NoteLocal> _notesBox;
 
   List<Note> get notes => List.unmodifiable(_notes);
   bool get isLoading => _isLoading;
+  bool get isOnline => _isOnline;
   List<Note> _searchResults = [];
   String _searchQuery = '';
+
+  // Initialize Hive and connectivity monitoring
+  Future<void> initializeLocal() async {
+    try {
+      // Open Hive box
+      _notesBox = await Hive.openBox<NoteLocal>('notes');
+
+      // Check initial connectivity
+      final connectivityResult = await Connectivity().checkConnectivity();
+      _isOnline = !connectivityResult.contains(ConnectivityResult.none);
+
+      // Monitor connectivity changes
+      Connectivity().onConnectivityChanged.listen((
+        List<ConnectivityResult> results,
+      ) {
+        final wasOnline = _isOnline;
+        _isOnline = !results.contains(ConnectivityResult.none);
+
+        if (_isOnline && !wasOnline) {
+          // Just came online, sync with Firestore
+          if (kDebugMode) print('Came online, syncing with Firestore...');
+          _syncWithFirestore();
+        }
+        notifyListeners();
+      });
+
+      if (kDebugMode) print('Hive initialized, isOnline: $_isOnline');
+    } catch (e) {
+      if (kDebugMode) print('Error initializing Hive: $e');
+    }
+  }
 
   // Get notes by category
   List<Note> getNotesByCategory(String category) {
@@ -56,46 +93,114 @@ class NotesProvider extends ChangeNotifier {
   }
 
   Future<void> loadNotes() async {
+    // Prevent concurrent loads
+    if (_isLoading) return;
+
     _setLoading(true);
     try {
-      final querySnapshot = await _firestore
-          .collection('notes')
-          .orderBy('timestamp', descending: true)
-          .get();
+      if (_isOnline) {
+        // Try to load from Firestore
+        try {
+          final querySnapshot = await _firestore
+              .collection('notes')
+              .orderBy('timestamp', descending: true)
+              .get()
+              .timeout(
+                const Duration(seconds: 10),
+                onTimeout: () => throw Exception('Loading notes timed out'),
+              );
 
-      _notes = querySnapshot.docs
-          .map((doc) => Note.fromMap(doc.data(), doc.id))
-          .toList();
+          // Clear local cache and update with Firestore data
+          await _notesBox.clear();
+          for (var doc in querySnapshot.docs) {
+            final data = doc.data();
+            final timestamp = (data['timestamp'] as Timestamp).toDate();
 
-      if (kDebugMode) print('Loaded ${_notes.length} notes');
+            await _notesBox.put(
+              doc.id,
+              NoteLocal(
+                id: doc.id,
+                title: data['title'] ?? '',
+                content: data['content'] ?? '',
+                category: data['category'],
+                timestamp: timestamp,
+                isSynced: true,
+              ),
+            );
+          }
+
+          if (kDebugMode)
+            print('Loaded ${querySnapshot.docs.length} notes from Firestore');
+        } catch (e) {
+          if (kDebugMode)
+            print('Error loading from Firestore: $e, using local cache');
+        }
+      }
+
+      // Load from local cache
+      _notes =
+          _notesBox.values
+              .map(
+                (local) => Note(
+                  id: local.id,
+                  title: local.title,
+                  content: local.content,
+                  category: local.category,
+                  timestamp: Timestamp.fromDate(local.timestamp),
+                ),
+              )
+              .toList()
+            ..sort((a, b) => b.timestamp.compareTo(a.timestamp));
+
+      if (kDebugMode) print('Loaded ${_notes.length} notes from local cache');
+      _setLoading(false);
     } catch (e) {
       if (kDebugMode) print('Error loading notes: $e');
-    } finally {
+      _notes = [];
       _setLoading(false);
     }
   }
 
   Future<void> addNote(String title, String content, {String? category}) async {
     try {
-      final docRef = await _firestore.collection('notes').add({
-        'title': title,
-        'content': content,
-        'timestamp': Timestamp.now(),
-        'category': category,
-      });
+      final timestamp = DateTime.now();
+      final id = DateTime.now().millisecondsSinceEpoch.toString();
 
-      final newNote = Note(
-        id: docRef.id,
+      // Save locally immediately
+      final localNote = NoteLocal(
+        id: id,
         title: title,
         content: content,
-        timestamp: Timestamp.now(),
         category: category,
+        timestamp: timestamp,
+        isSynced: false,
       );
+      await _notesBox.put(id, localNote);
 
-      _notes.insert(0, newNote);
-      notifyListeners();
+      // Try to sync to Firestore if online
+      if (_isOnline) {
+        try {
+          await _firestore.collection('notes').doc(id).set({
+            'title': title,
+            'content': content,
+            'timestamp': Timestamp.fromDate(timestamp),
+            'category': category,
+          });
 
-      if (kDebugMode) print('Note added successfully');
+          // Mark as synced
+          localNote.isSynced = true;
+          await localNote.save();
+
+          if (kDebugMode) print('Note added and synced to Firestore');
+        } catch (e) {
+          if (kDebugMode) print('Note added locally, will sync later: $e');
+        }
+      } else {
+        if (kDebugMode) print('Note added locally (offline)');
+      }
+
+      // Reload notes from local cache
+      await loadNotes();
     } catch (e) {
       if (kDebugMode) print('Error adding note: $e');
       rethrow;
@@ -105,21 +210,32 @@ class NotesProvider extends ChangeNotifier {
   Future<void> deleteCategoryAndNotes(String category) async {
     try {
       // Get all notes in this category
-      final notesToDelete = _notes
+      final notesToDelete = _notesBox.values
           .where((note) => note.category == category)
           .toList();
 
-      // Delete from Firestore
-      final batch = _firestore.batch();
+      // Delete locally
       for (final note in notesToDelete) {
-        batch.delete(_firestore.collection('notes').doc(note.id));
+        await _notesBox.delete(note.id);
       }
-      await batch.commit();
 
-      // Remove from local list
-      _notes.removeWhere((note) => note.category == category);
-      notifyListeners();
+      // Try to delete from Firestore if online
+      if (_isOnline) {
+        try {
+          final batch = _firestore.batch();
+          for (final note in notesToDelete) {
+            batch.delete(_firestore.collection('notes').doc(note.id));
+          }
+          await batch.commit();
+          if (kDebugMode) print('Category "$category" deleted from Firestore');
+        } catch (e) {
+          if (kDebugMode)
+            print('Category deleted locally, Firestore delete failed: $e');
+        }
+      }
 
+      // Reload notes
+      await loadNotes();
       if (kDebugMode)
         print('Category "$category" and its notes deleted successfully');
     } catch (e) {
@@ -135,25 +251,42 @@ class NotesProvider extends ChangeNotifier {
     String? category,
   }) async {
     try {
-      await _firestore.collection('notes').doc(id).update({
-        'title': title,
-        'content': content,
-        'timestamp': Timestamp.now(),
-        'category': category,
-      });
+      final timestamp = DateTime.now();
+      final localNote = _notesBox.get(id);
 
-      final index = _notes.indexWhere((note) => note.id == id);
-      if (index != -1) {
-        _notes[index] = _notes[index].copyWith(
-          title: title,
-          content: content,
-          timestamp: Timestamp.now(),
-          category: category,
-        );
-        notifyListeners();
+      if (localNote != null) {
+        // Update locally
+        localNote.title = title;
+        localNote.content = content;
+        localNote.category = category;
+        localNote.timestamp = timestamp;
+        localNote.isSynced = false;
+        await localNote.save();
+
+        // Try to sync to Firestore if online
+        if (_isOnline) {
+          try {
+            await _firestore.collection('notes').doc(id).update({
+              'title': title,
+              'content': content,
+              'timestamp': Timestamp.fromDate(timestamp),
+              'category': category,
+            });
+
+            localNote.isSynced = true;
+            await localNote.save();
+
+            if (kDebugMode) print('Note updated and synced');
+          } catch (e) {
+            if (kDebugMode) print('Note updated locally, will sync later: $e');
+          }
+        } else {
+          if (kDebugMode) print('Note updated locally (offline)');
+        }
+
+        // Reload notes
+        await loadNotes();
       }
-
-      if (kDebugMode) print('Note updated successfully');
     } catch (e) {
       if (kDebugMode) print('Error updating note: $e');
       rethrow;
@@ -162,12 +295,24 @@ class NotesProvider extends ChangeNotifier {
 
   Future<void> deleteNote(String id) async {
     try {
-      await _firestore.collection('notes').doc(id).delete();
+      // Delete locally
+      await _notesBox.delete(id);
 
-      _notes.removeWhere((note) => note.id == id);
-      notifyListeners();
+      // Try to delete from Firestore if online
+      if (_isOnline) {
+        try {
+          await _firestore.collection('notes').doc(id).delete();
+          if (kDebugMode) print('Note deleted from Firestore');
+        } catch (e) {
+          if (kDebugMode)
+            print('Note deleted locally, Firestore delete failed: $e');
+        }
+      } else {
+        if (kDebugMode) print('Note deleted locally (offline)');
+      }
 
-      if (kDebugMode) print('Note deleted successfully');
+      // Reload notes
+      await loadNotes();
     } catch (e) {
       if (kDebugMode) print('Error deleting note: $e');
       rethrow;
@@ -176,19 +321,70 @@ class NotesProvider extends ChangeNotifier {
 
   Future<void> clearAllNotes() async {
     try {
-      final batch = _firestore.batch();
-      for (final note in _notes) {
-        batch.delete(_firestore.collection('notes').doc(note.id));
+      // Clear locally
+      await _notesBox.clear();
+
+      // Try to clear from Firestore if online
+      if (_isOnline) {
+        try {
+          final batch = _firestore.batch();
+          for (final note in _notes) {
+            batch.delete(_firestore.collection('notes').doc(note.id));
+          }
+          await batch.commit();
+          if (kDebugMode) print('All notes cleared from Firestore');
+        } catch (e) {
+          if (kDebugMode)
+            print('Notes cleared locally, Firestore clear failed: $e');
+        }
       }
-      await batch.commit();
 
-      _notes.clear();
-      notifyListeners();
-
-      if (kDebugMode) print('All notes cleared successfully');
+      // Reload notes
+      await loadNotes();
     } catch (e) {
       if (kDebugMode) print('Error clearing notes: $e');
       rethrow;
+    }
+  }
+
+  // Sync unsynced local notes to Firestore
+  Future<void> _syncWithFirestore() async {
+    if (!_isOnline) return;
+
+    try {
+      // Sync unsynced notes
+      final unsyncedNotes = _notesBox.values.where((n) => !n.isSynced).toList();
+
+      if (unsyncedNotes.isEmpty) {
+        if (kDebugMode) print('No notes to sync');
+        return;
+      }
+
+      if (kDebugMode)
+        print('Syncing ${unsyncedNotes.length} notes to Firestore...');
+
+      for (var note in unsyncedNotes) {
+        try {
+          await _firestore.collection('notes').doc(note.id).set({
+            'title': note.title,
+            'content': note.content,
+            'timestamp': Timestamp.fromDate(note.timestamp),
+            'category': note.category,
+          });
+
+          note.isSynced = true;
+          await note.save();
+
+          if (kDebugMode) print('Synced note: ${note.id}');
+        } catch (e) {
+          if (kDebugMode) print('Failed to sync note ${note.id}: $e');
+        }
+      }
+
+      await loadNotes();
+      if (kDebugMode) print('Sync completed');
+    } catch (e) {
+      if (kDebugMode) print('Error syncing with Firestore: $e');
     }
   }
 
