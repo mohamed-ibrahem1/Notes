@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../providers/tasks_provider.dart';
+import '../view_models/tasks_view_model.dart';
 import 'main_scaffold.dart';
 
 class AppLoadingScreen extends StatefulWidget {
@@ -29,8 +29,8 @@ class _AppLoadingScreenState extends State<AppLoadingScreen> {
       if (!mounted) return;
 
       // Pre-load tasks data
-      final tasksProvider = context.read<TasksProvider>();
-      await tasksProvider.loadTasks().timeout(
+      final tasksViewModel = context.read<TasksViewModel>();
+      await tasksViewModel.loadTasks().timeout(
         const Duration(seconds: 15),
         onTimeout: () {
           debugPrint('Tasks loading timed out, continuing anyway');

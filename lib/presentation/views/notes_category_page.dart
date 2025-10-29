@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
 import 'package:provider/provider.dart';
 
-import '../models/note.dart';
-import '../providers/notes_provider.dart';
+import '../../models/note.dart';
+import '../view_models/notes_view_model.dart';
 import 'add_edit_note_page.dart';
 import 'notes_page.dart';
 
@@ -46,28 +46,28 @@ class _NotesCategoryPageState extends State<NotesCategoryPage> {
   }
 
   Future<void> _loadNotesIfNeeded() async {
-    final notesProvider = Provider.of<NotesProvider>(context, listen: false);
+    final notesViewModel = Provider.of<NotesViewModel>(context, listen: false);
     // Only load if not already loading and no data exists
-    if (!notesProvider.isLoading && notesProvider.notes.isEmpty) {
-      await notesProvider.loadNotes();
+    if (!notesViewModel.isLoading && notesViewModel.notes.isEmpty) {
+      await notesViewModel.loadNotes();
     }
   }
 
   Future<void> _loadNotes() async {
-    final notesProvider = Provider.of<NotesProvider>(context, listen: false);
-    await notesProvider.loadNotes();
+    final notesViewModel = Provider.of<NotesViewModel>(context, listen: false);
+    await notesViewModel.loadNotes();
   }
 
   void _onSearchChanged(String query) {
-    final notesProvider = Provider.of<NotesProvider>(context, listen: false);
-    notesProvider.searchNotes(query);
+    final notesViewModel = Provider.of<NotesViewModel>(context, listen: false);
+    notesViewModel.searchNotes(query);
   }
 
   void _clearSearch() {
     _searchController.clear();
     _searchFocusNode.unfocus();
-    final notesProvider = Provider.of<NotesProvider>(context, listen: false);
-    notesProvider.clearSearch();
+    final notesViewModel = Provider.of<NotesViewModel>(context, listen: false);
+    notesViewModel.clearSearch();
   }
 
   @override
@@ -84,9 +84,9 @@ class _NotesCategoryPageState extends State<NotesCategoryPage> {
           ),
         ),
         actions: [
-          Consumer<NotesProvider>(
-            builder: (context, notesProvider, child) {
-              if (notesProvider.notes.isNotEmpty) {
+          Consumer<NotesViewModel>(
+            builder: (context, notesViewModel, child) {
+              if (notesViewModel.notes.isNotEmpty) {
                 return IconButton(
                   icon: const Icon(Icons.delete_sweep_outlined),
                   onPressed: () => _showClearAllDialog(context),
@@ -98,9 +98,9 @@ class _NotesCategoryPageState extends State<NotesCategoryPage> {
           ),
         ],
       ),
-      body: Consumer<NotesProvider>(
-        builder: (context, notesProvider, child) {
-          if (notesProvider.isLoading) {
+      body: Consumer<NotesViewModel>(
+        builder: (context, notesViewModel, child) {
+          if (notesViewModel.isLoading) {
             return Center(
               child: CircularProgressIndicator(color: colorScheme.primary),
             );
@@ -120,7 +120,7 @@ class _NotesCategoryPageState extends State<NotesCategoryPage> {
                     onChanged: _onSearchChanged,
                     hintText: 'Search notes',
                     leading: const Icon(Icons.search),
-                    trailing: notesProvider.isSearching
+                    trailing: notesViewModel.isSearching
                         ? [
                             IconButton(
                               icon: const Icon(Icons.clear),
@@ -137,9 +137,9 @@ class _NotesCategoryPageState extends State<NotesCategoryPage> {
 
                 // Content
                 Expanded(
-                  child: notesProvider.isSearching
-                      ? _buildSearchResults(notesProvider, theme, colorScheme)
-                      : _buildCategoryList(notesProvider, theme, colorScheme),
+                  child: notesViewModel.isSearching
+                      ? _buildSearchResults(notesViewModel, theme, colorScheme)
+                      : _buildCategoryList(notesViewModel, theme, colorScheme),
                 ),
               ],
             ),
@@ -155,11 +155,11 @@ class _NotesCategoryPageState extends State<NotesCategoryPage> {
   }
 
   Widget _buildSearchResults(
-    NotesProvider notesProvider,
+    NotesViewModel notesViewModel,
     ThemeData theme,
     ColorScheme colorScheme,
   ) {
-    if (notesProvider.searchResults.isEmpty) {
+    if (notesViewModel.searchResults.isEmpty) {
       return Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -197,9 +197,9 @@ class _NotesCategoryPageState extends State<NotesCategoryPage> {
 
     return ListView.builder(
       padding: const EdgeInsets.all(16),
-      itemCount: notesProvider.searchResults.length,
+      itemCount: notesViewModel.searchResults.length,
       itemBuilder: (context, index) {
-        final note = notesProvider.searchResults[index];
+        final note = notesViewModel.searchResults[index];
         return Padding(
           padding: const EdgeInsets.only(bottom: 12),
           child: Container(
@@ -263,11 +263,11 @@ class _NotesCategoryPageState extends State<NotesCategoryPage> {
   }
 
   Widget _buildCategoryList(
-    NotesProvider notesProvider,
+    NotesViewModel notesViewModel,
     ThemeData theme,
     ColorScheme colorScheme,
   ) {
-    final categories = notesProvider.categories;
+    final categories = notesViewModel.categories;
 
     return ListView(
       padding: const EdgeInsets.all(16),
@@ -311,7 +311,7 @@ class _NotesCategoryPageState extends State<NotesCategoryPage> {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          '${notesProvider.notes.length} notes',
+                          '${notesViewModel.notes.length} notes',
                           style: theme.textTheme.bodyMedium?.copyWith(
                             color: colorScheme.onSurfaceVariant,
                           ),
@@ -343,7 +343,7 @@ class _NotesCategoryPageState extends State<NotesCategoryPage> {
             ),
           ),
           ...categories.map((category) {
-            final notesCount = notesProvider
+            final notesCount = notesViewModel
                 .getNotesByCategory(category)
                 .length;
             return Padding(
@@ -433,7 +433,7 @@ class _NotesCategoryPageState extends State<NotesCategoryPage> {
         ],
 
         // Empty state
-        if (categories.isEmpty && notesProvider.notes.isEmpty)
+        if (categories.isEmpty && notesViewModel.notes.isEmpty)
           Center(
             child: Padding(
               padding: const EdgeInsets.all(32),
@@ -489,8 +489,8 @@ class _NotesCategoryPageState extends State<NotesCategoryPage> {
   }
 
   Future<void> _showClearAllDialog(BuildContext context) async {
-    final notesProvider = Provider.of<NotesProvider>(context, listen: false);
-    final notesCount = notesProvider.notes.length;
+    final notesViewModel = Provider.of<NotesViewModel>(context, listen: false);
+    final notesCount = notesViewModel.notes.length;
 
     final confirm = await showDialog<bool>(
       context: context,
@@ -512,7 +512,7 @@ class _NotesCategoryPageState extends State<NotesCategoryPage> {
 
     if (confirm == true && mounted) {
       try {
-        await notesProvider.clearAllNotes();
+        await notesViewModel.clearAllNotes();
         if (mounted) {
           ScaffoldMessenger.of(
             context,
@@ -533,11 +533,11 @@ class _NotesCategoryPageState extends State<NotesCategoryPage> {
     String category,
     int notesCount,
   ) {
-    final notesProvider = Provider.of<NotesProvider>(context, listen: false);
+    final notesViewModel = Provider.of<NotesViewModel>(context, listen: false);
     final messenger = ScaffoldMessenger.of(context);
 
     // Delete the category and its notes immediately
-    notesProvider.deleteCategoryAndNotes(category);
+    notesViewModel.deleteCategoryAndNotes(category);
 
     // Show snackbar notification
     messenger.showSnackBar(

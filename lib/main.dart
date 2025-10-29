@@ -6,14 +6,12 @@ import 'package:flutter/material.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:provider/provider.dart';
 
+import 'core/di/dependency_container.dart';
 import 'firebase_options.dart';
 import 'models/note_local.dart';
 import 'models/task_local.dart';
-import 'providers/auth_provider.dart';
-import 'providers/notes_provider.dart';
-import 'providers/tasks_provider.dart';
-import 'screens/biometric_auth_screen.dart';
-import 'screens/windows_password_auth_screen.dart';
+import 'presentation/views/biometric_auth_screen.dart';
+import 'presentation/views/windows_password_auth_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -26,11 +24,17 @@ void main() async {
   Hive.registerAdapter(NoteLocalAdapter());
   Hive.registerAdapter(TaskLocalAdapter());
 
-  runApp(const MyApp());
+  // Initialize dependency injection container
+  final container = DependencyContainer();
+  await container.initialize();
+
+  runApp(MyApp(container: container));
 }
 
 class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+  final DependencyContainer container;
+
+  const MyApp({super.key, required this.container});
 
   @override
   Widget build(BuildContext context) {
@@ -38,17 +42,17 @@ class MyApp extends StatelessWidget {
       providers: [
         ChangeNotifierProvider(
           create: (_) {
-            final provider = NotesProvider();
-            provider.initializeLocal();
-            return provider;
+            final viewModel = container.createNotesViewModel();
+            viewModel.initialize();
+            return viewModel;
           },
         ),
-        ChangeNotifierProvider(create: (_) => AuthProvider()),
+        ChangeNotifierProvider(create: (_) => container.createAuthViewModel()),
         ChangeNotifierProvider(
           create: (_) {
-            final provider = TasksProvider();
-            provider.initializeLocal();
-            return provider;
+            final viewModel = container.createTasksViewModel();
+            viewModel.initialize();
+            return viewModel;
           },
         ),
       ],

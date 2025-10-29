@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
 import 'package:provider/provider.dart';
 
-import '../core/design_tokens.dart';
-import '../models/note.dart';
-import '../providers/notes_provider.dart';
+import '../../core/design_tokens.dart';
+import '../../models/note.dart';
+import '../view_models/notes_view_model.dart';
 import 'add_edit_note_page.dart';
 
 class NotesPage extends StatefulWidget {
@@ -24,7 +24,7 @@ class _NotesPageState extends State<NotesPage> {
     super.initState();
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      context.read<NotesProvider>().loadNotes(refresh: true);
+      context.read<NotesViewModel>().loadNotes(refresh: true);
     });
 
     // Add scroll listener for pagination
@@ -41,7 +41,8 @@ class _NotesPageState extends State<NotesPage> {
     if (_scrollController.position.pixels >=
         _scrollController.position.maxScrollExtent * 0.9) {
       // Load more when user scrolls to 90% of the list
-      context.read<NotesProvider>().loadMoreNotes();
+      // Note: Pagination can be added back to the view model if needed
+      // context.read<NotesViewModel>().loadMoreNotes();
     }
   }
 
@@ -49,15 +50,15 @@ class _NotesPageState extends State<NotesPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: Text(widget.category ?? 'All Notes')),
-      body: Consumer<NotesProvider>(
-        builder: (context, notesProvider, child) {
+      body: Consumer<NotesViewModel>(
+        builder: (context, NotesViewModel, child) {
           final filteredNotes = widget.category != null
-              ? notesProvider.notes
+              ? NotesViewModel.notes
                     .where((note) => note.category == widget.category)
                     .toList()
-              : notesProvider.notes;
+              : NotesViewModel.notes;
 
-          if (notesProvider.isLoading && filteredNotes.isEmpty) {
+          if (NotesViewModel.isLoading && filteredNotes.isEmpty) {
             return const Center(child: CircularProgressIndicator());
           }
 
@@ -90,7 +91,7 @@ class _NotesPageState extends State<NotesPage> {
             controller: _scrollController,
             padding: const EdgeInsets.all(16),
             itemCount:
-                filteredNotes.length + (notesProvider.hasMoreNotes ? 1 : 0),
+                filteredNotes.length + (NotesViewModel.hasMoreNotes ? 1 : 0),
             itemBuilder: (context, index) {
               // Show loading indicator at the end
               if (index == filteredNotes.length) {
@@ -244,7 +245,7 @@ class _NotesPageState extends State<NotesPage> {
   }
 
   void _deleteNoteWithUndo(BuildContext context, Note note) {
-    final notesProvider = context.read<NotesProvider>();
+    final notesViewModel = context.read<NotesViewModel>();
     final messenger = ScaffoldMessenger.of(context);
 
     // Store note data before deletion
@@ -253,7 +254,7 @@ class _NotesPageState extends State<NotesPage> {
     final String? noteCategory = note.category;
 
     // Delete the note immediately
-    notesProvider.deleteNote(note.id);
+    notesViewModel.deleteNote(note.id);
 
     // Show snackbar with undo option
     messenger.showSnackBar(
@@ -268,9 +269,9 @@ class _NotesPageState extends State<NotesPage> {
             // Restore the deleted note
             messenger.clearSnackBars();
             try {
-              await notesProvider.addNote(
-                noteTitle,
-                noteContent,
+              await notesViewModel.addNote(
+                title: noteTitle,
+                content: noteContent,
                 category: noteCategory,
               );
               messenger.showSnackBar(

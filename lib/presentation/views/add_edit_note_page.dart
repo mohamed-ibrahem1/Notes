@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../models/note.dart';
-import '../providers/notes_provider.dart';
+import '../../models/note.dart';
+import '../view_models/notes_view_model.dart';
 
 class AddEditNotePage extends StatefulWidget {
   final Note? note;
@@ -62,31 +62,16 @@ class _AddEditNotePageState extends State<AddEditNotePage> {
           ),
         ),
         actions: [
-          if (_isLoading)
-            Center(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: SizedBox(
-                  width: 20,
-                  height: 20,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: colorScheme.primary,
-                  ),
-                ),
-              ),
-            )
-          else
-            TextButton(
-              onPressed: _saveNote,
-              child: Text(
-                _isEditing ? 'Update' : 'Save',
-                style: theme.textTheme.labelLarge?.copyWith(
-                  fontWeight: FontWeight.bold,
-                  color: colorScheme.primary,
-                ),
+          TextButton(
+            onPressed: _saveNote,
+            child: Text(
+              _isEditing ? 'Update' : 'Save',
+              style: theme.textTheme.labelLarge?.copyWith(
+                fontWeight: FontWeight.bold,
+                color: colorScheme.primary,
               ),
             ),
+          ),
         ],
       ),
       body: Padding(
@@ -238,19 +223,22 @@ class _AddEditNotePageState extends State<AddEditNotePage> {
     setState(() => _isLoading = true);
 
     try {
-      final notesProvider = Provider.of<NotesProvider>(context, listen: false);
+      final notesViewModel = Provider.of<NotesViewModel>(
+        context,
+        listen: false,
+      );
 
       if (_isEditing) {
-        await notesProvider.updateNote(
-          widget.note!.id,
-          title,
-          content,
+        await notesViewModel.updateNote(
+          id: widget.note!.id,
+          title: title,
+          content: content,
           category: category.isEmpty ? null : category,
         );
       } else {
-        await notesProvider.addNote(
-          title,
-          content,
+        await notesViewModel.addNote(
+          title: title,
+          content: content,
           category: category.isEmpty ? null : category,
         );
       }

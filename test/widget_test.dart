@@ -7,24 +7,34 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hive_flutter/hive_flutter.dart';
 
 import 'package:notes/main.dart';
+import 'package:notes/core/di/dependency_container.dart';
+import 'package:notes/models/note_local.dart';
+import 'package:notes/models/task_local.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
+  setUpAll(() async {
+    // Initialize Firebase for testing
+    TestWidgetsFlutterBinding.ensureInitialized();
+
+    // Initialize Hive
+    await Hive.initFlutter();
+    Hive.registerAdapter(NoteLocalAdapter());
+    Hive.registerAdapter(TaskLocalAdapter());
+  });
+
+  testWidgets('App launches successfully', (WidgetTester tester) async {
+    // Initialize dependency container
+    final container = DependencyContainer();
+    await container.initialize();
+
     // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+    await tester.pumpWidget(MyApp(container: container));
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
-
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
-
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+    // Verify that the app starts (basic smoke test)
+    // You can add more specific tests based on your auth screen
+    expect(find.byType(MaterialApp), findsOneWidget);
   });
 }

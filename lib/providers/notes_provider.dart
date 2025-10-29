@@ -13,7 +13,7 @@ class NotesProvider extends ChangeNotifier {
   bool _isLoading = false;
   bool _isOnline = true;
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
-  late Box<NoteLocal> _notesBox;
+  Box<NoteLocal>? _notesBox;
 
   // Pagination
   static const int _pageSize = 20;
@@ -27,6 +27,7 @@ class NotesProvider extends ChangeNotifier {
   bool get isLoading => _isLoading;
   bool get isOnline => _isOnline;
   bool get hasMoreNotes => _hasMoreNotes;
+  bool get isInitialized => _notesBox != null;
   List<Note> _searchResults = [];
   String _searchQuery = '';
 
@@ -73,7 +74,7 @@ class NotesProvider extends ChangeNotifier {
 
   // Enable real-time sync with Firestore using snapshots
   void enableRealtimeSync() {
-    if (!_isOnline) return;
+    if (!_isOnline || _notesBox == null) return;
 
     _notesStreamSubscription?.cancel();
 
@@ -83,6 +84,8 @@ class NotesProvider extends ChangeNotifier {
         .snapshots()
         .listen(
           (snapshot) async {
+            if (_notesBox == null) return;
+
             try {
               // Process document changes incrementally
               for (var change in snapshot.docChanges) {
@@ -95,7 +98,7 @@ class NotesProvider extends ChangeNotifier {
                   case DocumentChangeType.added:
                   case DocumentChangeType.modified:
                     // Update or add to local cache
-                    await _notesBox.put(
+                    await _notesBox!.put(
                       change.doc.id,
                       NoteLocal(
                         id: change.doc.id,
@@ -109,14 +112,14 @@ class NotesProvider extends ChangeNotifier {
                     break;
                   case DocumentChangeType.removed:
                     // Remove from local cache
-                    await _notesBox.delete(change.doc.id);
+                    await _notesBox!.delete(change.doc.id);
                     break;
                 }
               }
 
               // Reload from local cache
               _notes =
-                  _notesBox.values
+                  _notesBox!.values
                       .map(
                         (local) => Note(
                           id: local.id,
@@ -197,14 +200,29 @@ class NotesProvider extends ChangeNotifier {
   }
 
   Future<void> loadNotes({bool refresh = false}) async {
+    // Return early if not initialized
+    if (_notesBox == null) {
+      if (kDebugMode) print('⚠️ Notes: Box not initialized yet, skipping load');
+      _setLoading(false);
+      return;
+    }
+
+    if (kDebugMode) {
+      print(
+        '📖 Notes loadNotes() called: refresh=$refresh, isOnline=$_isOnline',
+      );
+      print('📖 Notes: Current cache has ${_notesBox!.length} items');
+      print('📖 Notes: Current _notes list has ${_notes.length} items');
+    }
+
     // Prevent concurrent loads
     if (_isLoading) return;
 
-    // If refreshing, reset pagination
-    if (refresh) {
+    // If refreshing and online, reset pagination (but DON'T clear local cache)
+    if (refresh && _isOnline) {
+      if (kDebugMode) print('📖 Notes: Resetting pagination (online refresh)');
       _lastDocument = null;
       _hasMoreNotes = true;
-      await _notesBox.clear();
     }
 
     _setLoading(true);
@@ -253,19 +271,35 @@ class NotesProvider extends ChangeNotifier {
           }
 
           // Write all at once for better performance
-          await _notesBox.putAll(batch);
+          await _notesBox!.putAll(batch);
 
-          if (kDebugMode)
-            print('Loaded ${querySnapshot.docs.length} notes from Firestore');
+          if (kDebugMode) {
+            print(
+              '📥 Notes: Loaded ${querySnapshot.docs.length} notes from Firestore',
+            );
+          }
         } catch (e) {
-          if (kDebugMode)
-            print('Error loading from Firestore: $e, using local cache');
+          if (kDebugMode) {
+            print(
+              '⚠️ Notes: Error loading from Firestore: $e, using local cache',
+            );
+          }
+        }
+      } else {
+        if (kDebugMode) {
+          print('📴 Notes: Offline mode - loading from local cache only');
+          print('📴 Notes: Cache has ${_notesBox!.length} items before load');
         }
       }
 
-      // Load from local cache
+      // Always load from local cache (this ensures offline mode works)
+      final cacheNotes = _notesBox!.values.toList();
+      if (kDebugMode) {
+        print('✅ Notes: Loading ${cacheNotes.length} notes from cache');
+      }
+
       _notes =
-          _notesBox.values
+          cacheNotes
               .map(
                 (local) => Note(
                   id: local.id,
@@ -278,10 +312,17 @@ class NotesProvider extends ChangeNotifier {
               .toList()
             ..sort((a, b) => b.timestamp.compareTo(a.timestamp));
 
-      if (kDebugMode) print('Loaded ${_notes.length} notes from local cache');
+      if (kDebugMode) {
+        print('✅ Notes: Loaded ${_notes.length} notes from local cache');
+        print('📊 Notes: Online: $_isOnline, Has more: $_hasMoreNotes');
+        if (_notes.isNotEmpty) {
+          print('📊 Notes: First note title: "${_notes.first.title}"');
+          print('📊 Notes: Last note title: "${_notes.last.title}"');
+        }
+      }
       _setLoading(false);
     } catch (e) {
-      if (kDebugMode) print('Error loading notes: $e');
+      if (kDebugMode) print('❌ Notes: Error loading notes: $e');
       _notes = [];
       _setLoading(false);
     }
@@ -295,9 +336,20 @@ class NotesProvider extends ChangeNotifier {
   }
 
   Future<void> addNote(String title, String content, {String? category}) async {
+    if (_notesBox == null) {
+      if (kDebugMode) print('⚠️ Notes: Cannot add note, box not initialized');
+      return;
+    }
+
     try {
       final timestamp = DateTime.now();
       final id = DateTime.now().millisecondsSinceEpoch.toString();
+
+      if (kDebugMode) {
+        print('➕ Notes: Adding new note with ID: $id');
+        print('➕ Notes: Title: "$title"');
+        print('➕ Notes: isOnline: $_isOnline');
+      }
 
       // Save locally immediately
       final localNote = NoteLocal(
@@ -308,7 +360,12 @@ class NotesProvider extends ChangeNotifier {
         timestamp: timestamp,
         isSynced: false,
       );
-      await _notesBox.put(id, localNote);
+      await _notesBox!.put(id, localNote);
+
+      if (kDebugMode) {
+        print('✅ Notes: Saved to local cache');
+        print('✅ Notes: Cache now has ${_notesBox!.length} items');
+      }
 
       // Try to sync to Firestore if online
       if (_isOnline) {
@@ -324,16 +381,20 @@ class NotesProvider extends ChangeNotifier {
           localNote.isSynced = true;
           await localNote.save();
 
-          if (kDebugMode) print('Note added and synced to Firestore');
+          if (kDebugMode) print('✅ Notes: Synced to Firestore successfully');
         } catch (e) {
-          if (kDebugMode) print('Note added locally, will sync later: $e');
+          if (kDebugMode) print('⚠️ Notes: Added locally, will sync later: $e');
         }
       } else {
-        if (kDebugMode) print('Note added locally (offline)');
+        if (kDebugMode) print('📴 Notes: Added locally (offline)');
       }
 
       // Reload notes from local cache
       await loadNotes();
+
+      if (kDebugMode) {
+        print('✅ Notes: Note list reloaded, total notes: ${_notes.length}');
+      }
     } catch (e) {
       if (kDebugMode) print('Error adding note: $e');
       rethrow;
@@ -341,15 +402,17 @@ class NotesProvider extends ChangeNotifier {
   }
 
   Future<void> deleteCategoryAndNotes(String category) async {
+    if (_notesBox == null) return;
+
     try {
       // Get all notes in this category
-      final notesToDelete = _notesBox.values
+      final notesToDelete = _notesBox!.values
           .where((note) => note.category == category)
           .toList();
 
       // Delete locally
       for (final note in notesToDelete) {
-        await _notesBox.delete(note.id);
+        await _notesBox!.delete(note.id);
       }
 
       // Try to delete from Firestore if online
@@ -383,9 +446,11 @@ class NotesProvider extends ChangeNotifier {
     String content, {
     String? category,
   }) async {
+    if (_notesBox == null) return;
+
     try {
       final timestamp = DateTime.now();
-      final localNote = _notesBox.get(id);
+      final localNote = _notesBox!.get(id);
 
       if (localNote != null) {
         // Update locally
@@ -427,9 +492,11 @@ class NotesProvider extends ChangeNotifier {
   }
 
   Future<void> deleteNote(String id) async {
+    if (_notesBox == null) return;
+
     try {
       // Delete locally
-      await _notesBox.delete(id);
+      await _notesBox!.delete(id);
 
       // Try to delete from Firestore if online
       if (_isOnline) {
@@ -453,9 +520,11 @@ class NotesProvider extends ChangeNotifier {
   }
 
   Future<void> clearAllNotes() async {
+    if (_notesBox == null) return;
+
     try {
       // Clear locally
-      await _notesBox.clear();
+      await _notesBox!.clear();
 
       // Try to clear from Firestore if online
       if (_isOnline) {
@@ -482,11 +551,13 @@ class NotesProvider extends ChangeNotifier {
 
   // Sync unsynced local notes to Firestore
   Future<void> _syncWithFirestore() async {
-    if (!_isOnline) return;
+    if (!_isOnline || _notesBox == null) return;
 
     try {
       // Sync unsynced notes
-      final unsyncedNotes = _notesBox.values.where((n) => !n.isSynced).toList();
+      final unsyncedNotes = _notesBox!.values
+          .where((n) => !n.isSynced)
+          .toList();
 
       if (unsyncedNotes.isEmpty) {
         if (kDebugMode) print('No notes to sync');

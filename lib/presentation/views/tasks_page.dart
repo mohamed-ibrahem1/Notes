@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
 import 'package:provider/provider.dart';
 
-import '../providers/tasks_provider.dart';
+import '../view_models/tasks_view_model.dart';
 
 class TasksPage extends StatefulWidget {
   const TasksPage({Key? key}) : super(key: key);
@@ -27,16 +27,16 @@ class _TasksPageState extends State<TasksPage> {
   }
 
   Future<void> _loadTasksIfNeeded() async {
-    final tasksProvider = Provider.of<TasksProvider>(context, listen: false);
+    final tasksViewModel = Provider.of<TasksViewModel>(context, listen: false);
     // Only load if not already loading and no data exists
-    if (!tasksProvider.isLoading && tasksProvider.tasks.isEmpty) {
-      await tasksProvider.loadTasks();
+    if (!tasksViewModel.isLoading && tasksViewModel.tasks.isEmpty) {
+      await tasksViewModel.loadTasks();
     }
   }
 
   Future<void> _loadTasks() async {
-    final tasksProvider = Provider.of<TasksProvider>(context, listen: false);
-    await tasksProvider.loadTasks();
+    final tasksViewModel = Provider.of<TasksViewModel>(context, listen: false);
+    await tasksViewModel.loadTasks();
   }
 
   @override
@@ -53,9 +53,9 @@ class _TasksPageState extends State<TasksPage> {
           ),
         ),
         actions: [
-          Consumer<TasksProvider>(
-            builder: (context, tasksProvider, child) {
-              if (tasksProvider.tasks.isNotEmpty) {
+          Consumer<TasksViewModel>(
+            builder: (context, tasksViewModel, child) {
+              if (tasksViewModel.tasks.isNotEmpty) {
                 return IconButton(
                   icon: const Icon(Icons.delete_sweep_outlined),
                   onPressed: () => _showClearAllDialog(context),
@@ -67,15 +67,15 @@ class _TasksPageState extends State<TasksPage> {
           ),
         ],
       ),
-      body: Consumer<TasksProvider>(
-        builder: (context, tasksProvider, child) {
-          if (tasksProvider.isLoading) {
+      body: Consumer<TasksViewModel>(
+        builder: (context, tasksViewModel, child) {
+          if (tasksViewModel.isLoading) {
             return Center(
               child: CircularProgressIndicator(color: colorScheme.primary),
             );
           }
 
-          if (tasksProvider.tasks.isEmpty) {
+          if (tasksViewModel.tasks.isEmpty) {
             return Center(
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -116,9 +116,9 @@ class _TasksPageState extends State<TasksPage> {
             color: colorScheme.primary,
             child: ListView.builder(
               padding: const EdgeInsets.all(16),
-              itemCount: tasksProvider.tasks.length,
+              itemCount: tasksViewModel.tasks.length,
               itemBuilder: (context, index) {
-                final task = tasksProvider.tasks[index];
+                final task = tasksViewModel.tasks[index];
                 return Slidable(
                   key: ValueKey(task.id),
                   endActionPane: ActionPane(
@@ -154,7 +154,7 @@ class _TasksPageState extends State<TasksPage> {
                     ),
                     child: InkWell(
                       onTap: () {
-                        tasksProvider.updateTaskStatus(task.id, !task.done);
+                        tasksViewModel.toggleTaskStatus(task.id, !task.done);
                       },
                       borderRadius: BorderRadius.circular(16),
                       child: Padding(
@@ -250,11 +250,11 @@ class _TasksPageState extends State<TasksPage> {
 
     if (result != null && result.trim().isNotEmpty && mounted) {
       try {
-        final tasksProvider = Provider.of<TasksProvider>(
+        final tasksViewModel = Provider.of<TasksViewModel>(
           context,
           listen: false,
         );
-        await tasksProvider.addTask(result.trim());
+        await tasksViewModel.addTask(description: result.trim(), done: false);
       } catch (e) {}
     }
   }
@@ -264,60 +264,15 @@ class _TasksPageState extends State<TasksPage> {
     String taskId,
     String taskDescription,
   ) {
-    final tasksProvider = Provider.of<TasksProvider>(context, listen: false);
-    final messenger = ScaffoldMessenger.of(context);
-    final colorScheme = Theme.of(context).colorScheme;
-
-    // Store task description before deletion
-    final String description = taskDescription;
+    final tasksViewModel = Provider.of<TasksViewModel>(context, listen: false);
 
     // Delete the task immediately
-    tasksProvider.deleteTask(taskId);
-
-    // Show M3 snackbar with undo option
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text(
-          'Task deleted: "${description.length > 30 ? '${description.substring(0, 30)}...' : description}"',
-        ),
-        duration: const Duration(seconds: 4),
-        behavior: SnackBarBehavior.floating,
-        backgroundColor: colorScheme.inverseSurface,
-        action: SnackBarAction(
-          label: 'Undo',
-          textColor: colorScheme.inversePrimary,
-          onPressed: () async {
-            // Restore the deleted task
-            messenger.clearSnackBars();
-            try {
-              await tasksProvider.addTask(description);
-              messenger.showSnackBar(
-                SnackBar(
-                  content: const Text('Task restored successfully'),
-                  duration: const Duration(seconds: 2),
-                  behavior: SnackBarBehavior.floating,
-                  backgroundColor: colorScheme.primary,
-                ),
-              );
-            } catch (e) {
-              messenger.showSnackBar(
-                SnackBar(
-                  content: Text('Failed to restore task: $e'),
-                  duration: const Duration(seconds: 2),
-                  behavior: SnackBarBehavior.floating,
-                  backgroundColor: colorScheme.error,
-                ),
-              );
-            }
-          },
-        ),
-      ),
-    );
+    tasksViewModel.deleteTask(taskId);
   }
 
   Future<void> _showClearAllDialog(BuildContext context) async {
-    final tasksProvider = Provider.of<TasksProvider>(context, listen: false);
-    final taskCount = tasksProvider.tasks.length;
+    final tasksViewModel = Provider.of<TasksViewModel>(context, listen: false);
+    final taskCount = tasksViewModel.tasks.length;
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
 
@@ -374,17 +329,7 @@ class _TasksPageState extends State<TasksPage> {
 
     if (confirm == true && mounted) {
       try {
-        await tasksProvider.clearAllTasks();
-
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: const Text('All tasks cleared'),
-              behavior: SnackBarBehavior.floating,
-              backgroundColor: colorScheme.primary,
-            ),
-          );
-        }
+        await tasksViewModel.clearAllTasks();
       } catch (e) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
