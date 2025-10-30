@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
 import 'package:provider/provider.dart';
+import '../widgets/clickable_link_text.dart';
 
 import '../view_models/tasks_view_model.dart';
 
@@ -191,8 +192,8 @@ class _TasksPageState extends State<TasksPage> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Text(
-                                    task.description,
+                                  ClickableLinkText(
+                                    text: task.description,
                                     style: theme.textTheme.bodyLarge?.copyWith(
                                       decoration: task.done
                                           ? TextDecoration.lineThrough
@@ -201,6 +202,12 @@ class _TasksPageState extends State<TasksPage> {
                                           ? colorScheme.onSurfaceVariant
                                           : colorScheme.onSurface,
                                     ),
+                                    linkStyle: theme.textTheme.bodyLarge
+                                        ?.copyWith(
+                                          color: colorScheme.primary,
+                                          decoration: TextDecoration.underline,
+                                          decorationColor: colorScheme.primary,
+                                        ),
                                   ),
                                   const SizedBox(height: 4),
                                   Text(

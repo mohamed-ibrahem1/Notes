@@ -39,8 +39,19 @@ class TasksRepository {
   Future<List<Task>> loadTasksFromRemote() async {
     final remoteTasks = await _remoteDataSource.getAllTasks();
 
-    // Save to local cache (mark as synced)
-    final localTasks = remoteTasks.map((task) {
+    // Build a set of remote IDs for comparison
+    final remoteIds = remoteTasks.map((t) => t.id).toSet();
+
+    // Remove any stale locally-synced tasks that no longer exist remotely
+    final allLocal = await _localDataSource.getAllTasks();
+    for (final local in allLocal) {
+      if (local.isSynced && !remoteIds.contains(local.id)) {
+        await _localDataSource.deleteTask(local.id);
+      }
+    }
+
+    // Upsert remote tasks into local cache as synced
+    final toSave = remoteTasks.map((task) {
       return TaskLocal(
         id: task.id,
         description: task.description,
@@ -50,9 +61,9 @@ class TasksRepository {
       );
     }).toList();
 
-    await _localDataSource.saveTasks(localTasks);
+    await _localDataSource.saveTasks(toSave);
 
-    // IMPORTANT: Return merged data from cache (includes both remote + unsynced local)
+    // Return merged data (remote + any unsynced local the user created offline)
     return await getTasksFromCache();
   }
 
@@ -222,22 +233,47 @@ class TasksRepository {
 
   /// Listen to real-time updates from remote
   Stream<List<Task>> watchTasks() {
-    return _remoteDataSource.watchTasks();
+    return _remoteDataSource.watchTasks().asyncMap((remoteTasks) async {
+      // Sync local cache to reflect remote snapshot
+      final remoteIds = remoteTasks.map((t) => t.id).toSet();
+
+      // Delete locally-synced tasks that disappeared remotely
+      final localAll = await _localDataSource.getAllTasks();
+      for (final local in localAll) {
+        if (local.isSynced && !remoteIds.contains(local.id)) {
+          await _localDataSource.deleteTask(local.id);
+        }
+      }
+
+      // Upsert remote tasks as synced
+      final toSave = remoteTasks.map((task) {
+        return TaskLocal(
+          id: task.id,
+          description: task.description,
+          done: task.done,
+          timestamp: (task.timestamp).toDate(),
+          isSynced: true,
+        );
+      }).toList();
+      await _localDataSource.saveTasks(toSave);
+
+      // Emit combined view: remote + any unsynced local
+      final combined = await getTasksFromCache();
+      return combined;
+    });
   }
 
   /// Clear all tasks
   Future<void> clearAllTasks({required bool isOnline}) async {
-    final allTasks = await _localDataSource.getAllTasks();
-
-    // Clear local cache first
+    // Always clear local cache immediately for responsive UI
     await _localDataSource.clearAll();
 
+    // If online, clear remote independently of local state (ensures full wipe)
     if (isOnline) {
       try {
-        // Delete all remote tasks by IDs
-        await _remoteDataSource.deleteTasks(allTasks.map((t) => t.id).toList());
+        await _remoteDataSource.clearAllTasksRemote();
       } catch (e) {
-        // Already cleared locally; propagate to caller if needed
+        // If remote fails, local is already cleared; surface error to caller
         rethrow;
       }
     }

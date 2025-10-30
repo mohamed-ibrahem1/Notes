@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../core/deeplinks/link_handler.dart';
 
 import '../view_models/tasks_view_model.dart';
 import 'main_scaffold.dart';
@@ -41,7 +42,9 @@ class _AppLoadingScreenState extends State<AppLoadingScreen> {
 
       // Navigate to main app
       Navigator.of(context).pushReplacement(
-        MaterialPageRoute(builder: (context) => const MainScaffold()),
+        MaterialPageRoute(
+          builder: (context) => const LinkHandler(child: MainScaffold()),
+        ),
       );
     } catch (e) {
       debugPrint('Error during app initialization: $e');
@@ -64,7 +67,9 @@ class _AppLoadingScreenState extends State<AppLoadingScreen> {
 
   void _continueAnyway() {
     Navigator.of(context).pushReplacement(
-      MaterialPageRoute(builder: (context) => const MainScaffold()),
+      MaterialPageRoute(
+        builder: (context) => const LinkHandler(child: MainScaffold()),
+      ),
     );
   }
 

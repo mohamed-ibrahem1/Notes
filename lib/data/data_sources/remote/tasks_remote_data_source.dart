@@ -85,6 +85,30 @@ class TasksRemoteDataSource {
     await batch.commit();
   }
 
+  /// Clear all tasks from Firestore, independent of local cache state.
+  ///
+  /// Uses batched deletes with chunking to respect Firestore limits.
+  Future<void> clearAllTasksRemote() async {
+    const int pageSize = 500; // Firestore batch write limit
+
+    while (true) {
+      final snapshot = await _firestore
+          .collection('tasks')
+          .limit(pageSize)
+          .get();
+
+      if (snapshot.docs.isEmpty) break;
+
+      final batch = _firestore.batch();
+      for (final doc in snapshot.docs) {
+        batch.delete(doc.reference);
+      }
+      await batch.commit();
+
+      if (snapshot.docs.length < pageSize) break; // No more pages
+    }
+  }
+
   /// Watch tasks in real-time
   Stream<List<Task>> watchTasks() {
     return _firestore

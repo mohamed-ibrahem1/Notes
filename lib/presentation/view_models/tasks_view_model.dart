@@ -66,6 +66,12 @@ class TasksViewModel extends ChangeNotifier {
       if (kDebugMode)
         print('🌐 Tasks: Device is online, enabling real-time sync...');
       enableRealtimeSync();
+      // On cold start while online, make sure any locally queued offline tasks
+      // are uploaded to Firestore (important when the app was closed while offline).
+      await _repository.syncUnsyncedTasks();
+      // Refresh UI state from cache after potential sync
+      _tasks = await _repository.getTasksFromCache();
+      notifyListeners();
     } else {
       if (kDebugMode)
         print('📴 Tasks: Device is offline, real-time sync NOT enabled');

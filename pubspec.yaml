@@ -49,6 +49,10 @@ dependencies:
   hive_flutter: ^1.1.0
   path_provider: ^2.1.1
   connectivity_plus: ^6.0.5
+  url_launcher: ^6.3.1
+  flutter_linkify: ^6.0.0
+  # Use app_links (recommended replacement for uni_links)
+  app_links: ^6.0.1
 
 
 dev_dependencies:

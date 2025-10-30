@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
 import 'package:provider/provider.dart';
+import '../widgets/clickable_link_text.dart';
 
 import '../../models/note.dart';
 import '../view_models/notes_view_model.dart';
@@ -224,10 +225,15 @@ class _NotesCategoryPageState extends State<NotesCategoryPage> {
                       overflow: TextOverflow.ellipsis,
                     ),
                     const SizedBox(height: 8),
-                    Text(
-                      note.content,
+                    ClickableLinkText(
+                      text: note.content,
                       style: theme.textTheme.bodyMedium?.copyWith(
                         color: colorScheme.onSurfaceVariant,
+                      ),
+                      linkStyle: theme.textTheme.bodyMedium?.copyWith(
+                        color: colorScheme.primary,
+                        decoration: TextDecoration.underline,
+                        decorationColor: colorScheme.primary,
                       ),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,

@@ -74,6 +74,8 @@ class TasksProvider with ChangeNotifier {
         if (kDebugMode)
           print('🌐 Tasks: Device is online, enabling real-time sync...');
         enableRealtimeSync();
+        // Also flush any locally queued offline tasks on cold start while online
+        await _syncWithFirestore();
       } else {
         if (kDebugMode)
           print('📴 Tasks: Device is offline, real-time sync NOT enabled');

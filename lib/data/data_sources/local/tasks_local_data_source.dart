@@ -51,7 +51,9 @@ class TasksLocalDataSource {
   /// Update a task
   Future<void> updateTask(TaskLocal task) async {
     if (_tasksBox == null) return;
-    await task.save();
+    // Use put to handle both inserted and existing objects safely.
+    // Calling HiveObject.save() throws if the object is not currently in a box.
+    await _tasksBox!.put(task.id, task);
   }
 
   /// Delete a task by ID
