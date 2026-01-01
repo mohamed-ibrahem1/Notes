@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 
 import '../../models/note.dart';
@@ -17,7 +18,6 @@ class AddEditNotePage extends StatefulWidget {
 class _AddEditNotePageState extends State<AddEditNotePage> {
   late final TextEditingController _titleController;
   late final TextEditingController _contentController;
-  late final TextEditingController _categoryController;
   bool _isLoading = false;
 
   @override
@@ -27,26 +27,16 @@ class _AddEditNotePageState extends State<AddEditNotePage> {
     _contentController = TextEditingController(
       text: widget.note?.content ?? '',
     );
-    _categoryController = TextEditingController(
-      text: widget.note?.category ?? widget.initialCategory ?? '',
-    );
   }
 
   @override
   void dispose() {
     _titleController.dispose();
     _contentController.dispose();
-    _categoryController.dispose();
     super.dispose();
   }
 
   bool get _isEditing => widget.note != null;
-
-  void _clearContent() {
-    setState(() {
-      _contentController.clear();
-    });
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -56,145 +46,76 @@ class _AddEditNotePageState extends State<AddEditNotePage> {
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          _isEditing ? 'Edit Note' : 'Add Note',
-          style: theme.textTheme.titleLarge?.copyWith(
-            fontWeight: FontWeight.bold,
+          _isEditing ? 'Edit Note' : 'New Note',
+          style: GoogleFonts.blackHanSans(
+            textStyle: theme.textTheme.titleLarge?.copyWith(
+              fontWeight: FontWeight.bold,
+            ),
           ),
         ),
         actions: [
-          TextButton(
+          IconButton(
             onPressed: _saveNote,
-            child: Text(
-              _isEditing ? 'Update' : 'Save',
-              style: theme.textTheme.labelLarge?.copyWith(
-                fontWeight: FontWeight.bold,
-                color: colorScheme.primary,
-              ),
-            ),
+            icon: const Icon(Icons.check),
+            tooltip: _isEditing ? 'Update' : 'Save',
           ),
         ],
       ),
       body: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Category field
-            TextField(
-              controller: _categoryController,
-              decoration: InputDecoration(
-                labelText: 'Category (optional)',
-                labelStyle: theme.textTheme.bodyLarge?.copyWith(
-                  color: colorScheme.onSurfaceVariant,
-                ),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide(color: colorScheme.outline),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide(color: colorScheme.outline),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide(color: colorScheme.primary, width: 2),
-                ),
-                prefixIcon: Icon(
-                  Icons.folder_outlined,
-                  color: colorScheme.onSurfaceVariant,
-                ),
-                filled: true,
-                fillColor: colorScheme.surfaceContainerHighest,
-              ),
-              style: theme.textTheme.bodyLarge,
-            ),
-            const SizedBox(height: 16),
             // Title field
             TextField(
               controller: _titleController,
               decoration: InputDecoration(
-                labelText: 'Title',
-                labelStyle: theme.textTheme.bodyLarge?.copyWith(
-                  color: colorScheme.onSurfaceVariant,
+                hintText: 'Title',
+                hintStyle: GoogleFonts.blackHanSans(
+                  fontSize: 32,
+                  color: colorScheme.onSurface.withOpacity(0.3),
                 ),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide(color: colorScheme.outline),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide(color: colorScheme.outline),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide(color: colorScheme.primary, width: 2),
-                ),
-                prefixIcon: Icon(
-                  Icons.title_outlined,
-                  color: colorScheme.onSurfaceVariant,
-                ),
-                filled: true,
-                fillColor: colorScheme.surfaceContainerHighest,
+                border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                contentPadding: EdgeInsets.zero,
               ),
-              style: theme.textTheme.bodyLarge,
-            ),
-            const SizedBox(height: 16),
-            // Content field header with Clear button
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  'Content',
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
-                    color: colorScheme.onSurface,
-                  ),
-                ),
-                TextButton.icon(
-                  onPressed: _clearContent,
-                  icon: Icon(Icons.clear, size: 18, color: colorScheme.error),
-                  label: Text(
-                    'Clear',
-                    style: theme.textTheme.labelLarge?.copyWith(
-                      color: colorScheme.error,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ],
+              style: GoogleFonts.blackHanSans(
+                fontSize: 32,
+                color: colorScheme.onSurface,
+                fontWeight: FontWeight.bold,
+              ),
+              maxLines: null,
+              textCapitalization: TextCapitalization.sentences,
             ),
             const SizedBox(height: 8),
+            Divider(
+              color: colorScheme.outlineVariant.withOpacity(0.5),
+              thickness: 1,
+            ),
+            const SizedBox(height: 16),
             // Content field
             Expanded(
               child: TextField(
                 controller: _contentController,
                 decoration: InputDecoration(
-                  hintText: 'Write your note here...',
+                  hintText: 'Start writing...',
                   hintStyle: theme.textTheme.bodyLarge?.copyWith(
-                    color: colorScheme.onSurfaceVariant.withOpacity(0.6),
+                    color: colorScheme.onSurface.withOpacity(0.4),
                   ),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide(color: colorScheme.outline),
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide(color: colorScheme.outline),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide(
-                      color: colorScheme.primary,
-                      width: 2,
-                    ),
-                  ),
-                  filled: true,
-                  fillColor: colorScheme.surfaceContainerHighest,
-                  contentPadding: const EdgeInsets.all(16),
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  contentPadding: EdgeInsets.zero,
                 ),
                 maxLines: null,
                 expands: true,
                 textAlignVertical: TextAlignVertical.top,
-                style: theme.textTheme.bodyLarge,
+                style: theme.textTheme.bodyLarge?.copyWith(
+                  fontSize: 16,
+                  height: 1.6,
+                ),
+                textCapitalization: TextCapitalization.sentences,
               ),
             ),
           ],
@@ -206,7 +127,6 @@ class _AddEditNotePageState extends State<AddEditNotePage> {
   Future<void> _saveNote() async {
     final title = _titleController.text.trim();
     final content = _contentController.text.trim();
-    final category = _categoryController.text.trim();
     final colorScheme = Theme.of(context).colorScheme;
 
     if (title.isEmpty || content.isEmpty) {
@@ -233,13 +153,13 @@ class _AddEditNotePageState extends State<AddEditNotePage> {
           id: widget.note!.id,
           title: title,
           content: content,
-          category: category.isEmpty ? null : category,
+          category: widget.note!.category,
         );
       } else {
         await notesViewModel.addNote(
           title: title,
           content: content,
-          category: category.isEmpty ? null : category,
+          category: widget.initialCategory,
         );
       }
 

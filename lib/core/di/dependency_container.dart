@@ -13,6 +13,8 @@ import '../../data/repositories/tasks_repository.dart';
 import '../../presentation/view_models/auth_view_model.dart';
 import '../../presentation/view_models/notes_view_model.dart';
 import '../../presentation/view_models/tasks_view_model.dart';
+import '../../presentation/view_models/habits_view_model.dart';
+import '../../providers/habits_provider.dart';
 import '../services/connectivity_service.dart';
 
 /// Dependency injection container.
@@ -36,6 +38,9 @@ class DependencyContainer {
   late final NotesRepository _notesRepository;
   late final TasksRepository _tasksRepository;
   late final AuthRepository _authRepository;
+
+  // Providers
+  late final HabitsProvider _habitsProvider;
 
   DependencyContainer._internal();
 
@@ -79,6 +84,9 @@ class DependencyContainer {
     );
 
     _authRepository = AuthRepository(remoteDataSource: _authRemoteDataSource);
+
+    // Initialize providers
+    _habitsProvider = HabitsProvider();
   }
 
   // Getters for dependencies
@@ -106,6 +114,10 @@ class DependencyContainer {
 
   AuthViewModel createAuthViewModel() {
     return AuthViewModel(repository: _authRepository);
+  }
+
+  HabitsViewModel createHabitsViewModel() {
+    return HabitsViewModel(provider: _habitsProvider);
   }
 
   void dispose() {

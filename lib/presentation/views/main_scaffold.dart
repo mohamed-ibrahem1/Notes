@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'notes_category_page.dart';
 import 'tasks_page.dart';
+import 'tracker_page.dart';
 
 class MainScaffold extends StatefulWidget {
   final int initialIndex;
@@ -28,6 +29,8 @@ class _MainScaffoldState extends State<MainScaffold> {
         return const TasksPage();
       case 1:
         return const NotesCategoryPage();
+      case 2:
+        return const TrackerPage();
       default:
         return const TasksPage();
     }
@@ -70,6 +73,17 @@ class _MainScaffoldState extends State<MainScaffold> {
               color: colorScheme.onSecondaryContainer,
             ),
             label: 'Notes',
+          ),
+          NavigationDestination(
+            icon: Icon(
+              Icons.track_changes_outlined,
+              color: colorScheme.onSurfaceVariant,
+            ),
+            selectedIcon: Icon(
+              Icons.track_changes,
+              color: colorScheme.onSecondaryContainer,
+            ),
+            label: 'Tracker',
           ),
         ],
       ),

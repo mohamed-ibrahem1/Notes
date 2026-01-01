@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import 'package:flutter_linkify/flutter_linkify.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -51,7 +52,12 @@ class _NotesPageState extends State<NotesPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(widget.category ?? 'All Notes')),
+      appBar: AppBar(
+        title: Text(
+          widget.category ?? 'All Notes',
+          style: GoogleFonts.blackHanSans(),
+        ),
+      ),
       body: Consumer<NotesViewModel>(
         builder: (context, NotesViewModel, child) {
           final filteredNotes = widget.category != null

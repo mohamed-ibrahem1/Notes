@@ -10,6 +10,8 @@ import 'core/di/dependency_container.dart';
 import 'firebase_options.dart';
 import 'models/note_local.dart';
 import 'models/task_local.dart';
+import 'models/habit_local.dart';
+import 'models/habit_completion_local.dart';
 import 'presentation/views/biometric_auth_screen.dart';
 import 'presentation/views/windows_password_auth_screen.dart';
 
@@ -23,6 +25,8 @@ void main() async {
   await Hive.initFlutter();
   Hive.registerAdapter(NoteLocalAdapter());
   Hive.registerAdapter(TaskLocalAdapter());
+  Hive.registerAdapter(HabitLocalAdapter());
+  Hive.registerAdapter(HabitCompletionLocalAdapter());
 
   // Initialize dependency injection container
   final container = DependencyContainer();
@@ -51,6 +55,13 @@ class MyApp extends StatelessWidget {
         ChangeNotifierProvider(
           create: (_) {
             final viewModel = container.createTasksViewModel();
+            viewModel.initialize();
+            return viewModel;
+          },
+        ),
+        ChangeNotifierProvider(
+          create: (_) {
+            final viewModel = container.createHabitsViewModel();
             viewModel.initialize();
             return viewModel;
           },

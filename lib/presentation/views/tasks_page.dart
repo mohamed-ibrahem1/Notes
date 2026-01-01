@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../widgets/clickable_link_text.dart';
 
@@ -49,8 +50,10 @@ class _TasksPageState extends State<TasksPage> {
       appBar: AppBar(
         title: Text(
           'Tasks',
-          style: theme.textTheme.headlineMedium?.copyWith(
-            fontWeight: FontWeight.bold,
+          style: GoogleFonts.blackHanSans(
+            textStyle: theme.textTheme.headlineMedium?.copyWith(
+              fontWeight: FontWeight.bold,
+            ),
           ),
         ),
         actions: [
@@ -461,53 +464,12 @@ class _AddTaskBottomSheetState extends State<_AddTaskBottomSheet> {
             ),
             autofocus: true,
             maxLines: 3,
-            minLines: 2,
+            minLines: 1,
             style: theme.textTheme.bodyLarge,
             textInputAction: TextInputAction.done,
             onSubmitted: (value) => _submitTask(),
           ),
           const SizedBox(height: 24),
-          // M3 Buttons
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              TextButton(
-                onPressed: () => Navigator.of(context).pop(),
-                style: TextButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 24,
-                    vertical: 12,
-                  ),
-                ),
-                child: Text(
-                  'Cancel',
-                  style: theme.textTheme.labelLarge?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              FilledButton(
-                onPressed: _submitTask,
-                style: FilledButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 24,
-                    vertical: 12,
-                  ),
-                  backgroundColor: colorScheme.primary,
-                  foregroundColor: colorScheme.onPrimary,
-                  textStyle: theme.textTheme.labelLarge?.copyWith(
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                child: const Text(
-                  'Add Task',
-                  style: TextStyle(color: Colors.black),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
         ],
       ),
     );

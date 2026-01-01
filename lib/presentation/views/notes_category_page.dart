@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../widgets/clickable_link_text.dart';
 
@@ -80,8 +81,10 @@ class _NotesCategoryPageState extends State<NotesCategoryPage> {
       appBar: AppBar(
         title: Text(
           'Notes',
-          style: theme.textTheme.headlineMedium?.copyWith(
-            fontWeight: FontWeight.bold,
+          style: GoogleFonts.blackHanSans(
+            textStyle: theme.textTheme.headlineMedium?.copyWith(
+              fontWeight: FontWeight.bold,
+            ),
           ),
         ),
         actions: [
@@ -115,23 +118,60 @@ class _NotesCategoryPageState extends State<NotesCategoryPage> {
                 // M3 Search Bar
                 Padding(
                   padding: const EdgeInsets.all(16),
-                  child: SearchBar(
-                    controller: _searchController,
-                    focusNode: _searchFocusNode,
-                    onChanged: _onSearchChanged,
-                    hintText: 'Search notes',
-                    leading: const Icon(Icons.search),
-                    trailing: notesViewModel.isSearching
-                        ? [
-                            IconButton(
-                              icon: const Icon(Icons.clear),
-                              onPressed: _clearSearch,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: Colors.grey[900],
+                      borderRadius: BorderRadius.circular(100),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withOpacity(0.1),
+                          blurRadius: 10,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: _searchController,
+                            focusNode: _searchFocusNode,
+                            onChanged: _onSearchChanged,
+                            decoration: InputDecoration(
+                              hintText: 'Search...',
+                              hintStyle: TextStyle(
+                                color: Colors.grey[400],
+                                fontSize: 16,
+                              ),
+                              border: InputBorder.none,
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 24,
+                                vertical: 16,
+                              ),
                             ),
-                          ]
-                        : null,
-                    elevation: WidgetStateProperty.all(0),
-                    backgroundColor: WidgetStateProperty.all(
-                      colorScheme.surfaceContainerHighest,
+                            style: const TextStyle(fontSize: 16),
+                          ),
+                        ),
+                        if (notesViewModel.isSearching)
+                          IconButton(
+                            icon: const Icon(Icons.clear, color: Colors.grey),
+                            onPressed: _clearSearch,
+                          ),
+                        Container(
+                          margin: const EdgeInsets.all(4),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            shape: BoxShape.circle,
+                          ),
+                          child: IconButton(
+                            icon: const Icon(Icons.search, color: Colors.black),
+                            onPressed: () {
+                              // Optional: trigger search on button press
+                              _searchFocusNode.unfocus();
+                            },
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
@@ -639,32 +679,28 @@ class _CreateCategoryBottomSheetState
           // Text field
           TextField(
             controller: _controller,
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               labelText: 'Category name',
-              border: OutlineInputBorder(),
-              prefixIcon: Icon(Icons.folder),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: BorderSide(
+                  color: Theme.of(context).colorScheme.primary,
+                  width: 2,
+                ),
+              ),
+              prefixIcon: const Icon(Icons.folder),
             ),
             autofocus: true,
             textInputAction: TextInputAction.done,
             onSubmitted: (value) => _submitCategory(),
           ),
           const SizedBox(height: 24),
-          // Buttons
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              TextButton(
-                onPressed: () => Navigator.of(context).pop(),
-                child: const Text('Cancel'),
-              ),
-              const SizedBox(width: 12),
-              FilledButton(
-                onPressed: _submitCategory,
-                child: const Text('Create'),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
         ],
       ),
     );
