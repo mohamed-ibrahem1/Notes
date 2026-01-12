@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../widgets/clickable_link_text.dart';
 
+import '../../core/quill_helper.dart';
 import '../../models/note.dart';
 import '../view_models/notes_view_model.dart';
 import 'add_edit_note_page.dart';
@@ -124,7 +125,7 @@ class _NotesCategoryPageState extends State<NotesCategoryPage> {
                       borderRadius: BorderRadius.circular(100),
                       boxShadow: [
                         BoxShadow(
-                          color: Colors.black.withOpacity(0.1),
+                          color: Colors.black.withValues(alpha: 0.1),
                           blurRadius: 10,
                           offset: const Offset(0, 2),
                         ),
@@ -266,7 +267,7 @@ class _NotesCategoryPageState extends State<NotesCategoryPage> {
                     ),
                     const SizedBox(height: 8),
                     ClickableLinkText(
-                      text: note.content,
+                      text: QuillHelper.deltaToPlainText(note.content),
                       style: theme.textTheme.bodyMedium?.copyWith(
                         color: colorScheme.onSurfaceVariant,
                       ),
@@ -286,7 +287,7 @@ class _NotesCategoryPageState extends State<NotesCategoryPage> {
                           vertical: 6,
                         ),
                         decoration: BoxDecoration(
-                          color: colorScheme.primary.withOpacity(0.12),
+                          color: colorScheme.primary.withValues(alpha: 0.12),
                           borderRadius: BorderRadius.circular(8),
                         ),
                         child: Text(
@@ -335,7 +336,7 @@ class _NotesCategoryPageState extends State<NotesCategoryPage> {
                   Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: colorScheme.primary.withOpacity(0.12),
+                      color: colorScheme.primary.withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Icon(
@@ -433,7 +434,9 @@ class _NotesCategoryPageState extends State<NotesCategoryPage> {
                           Container(
                             padding: const EdgeInsets.all(8),
                             decoration: BoxDecoration(
-                              color: colorScheme.secondary.withOpacity(0.12),
+                              color: colorScheme.secondary.withValues(
+                                alpha: 0.12,
+                              ),
                               borderRadius: BorderRadius.circular(8),
                             ),
                             child: Icon(

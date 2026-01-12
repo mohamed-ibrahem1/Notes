@@ -6,6 +6,7 @@ import 'package:flutter_linkify/flutter_linkify.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/design_tokens.dart';
+import '../../core/quill_helper.dart';
 import '../../models/note.dart';
 import '../view_models/notes_view_model.dart';
 import 'add_edit_note_page.dart';
@@ -163,12 +164,11 @@ class _NotesPageState extends State<NotesPage> {
                           ),
                           const SizedBox(height: DesignTokens.spacing8),
                           Linkify(
-                            text: note.content,
+                            text: QuillHelper.deltaToPlainText(note.content),
                             style: Theme.of(context).textTheme.bodyMedium
                                 ?.copyWith(
-                                  color: Theme.of(
-                                    context,
-                                  ).colorScheme.onSurface.withOpacity(0.7),
+                                  color: Theme.of(context).colorScheme.onSurface
+                                      .withValues(alpha: 0.7),
                                 ),
                             linkStyle: TextStyle(
                               color: Theme.of(context).colorScheme.primary,
@@ -193,9 +193,10 @@ class _NotesPageState extends State<NotesPage> {
                                 _formatDate(note.timestamp.toDate()),
                                 style: Theme.of(context).textTheme.labelSmall
                                     ?.copyWith(
-                                      color: Theme.of(
-                                        context,
-                                      ).colorScheme.onSurface.withOpacity(0.5),
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onSurface
+                                          .withValues(alpha: 0.5),
                                       letterSpacing: 0.2,
                                     ),
                               ),
@@ -207,9 +208,8 @@ class _NotesPageState extends State<NotesPage> {
                                     vertical: DesignTokens.spacing4,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: Theme.of(
-                                      context,
-                                    ).colorScheme.primary.withOpacity(0.12),
+                                    color: Theme.of(context).colorScheme.primary
+                                        .withValues(alpha: 0.12),
                                     borderRadius: BorderRadius.circular(
                                       DesignTokens.radiusFull,
                                     ),
